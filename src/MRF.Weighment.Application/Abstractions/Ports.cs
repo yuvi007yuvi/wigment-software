@@ -1,4 +1,6 @@
+using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
+using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.Domain.Configuration;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Weighing;
@@ -50,12 +52,50 @@ public interface ISlipNumberAllocator
     Task<string> AllocateAsync(Guid siteId, DateOnly localDate, CancellationToken cancellationToken);
 }
 
+/// <summary>The rules and time zone that apply to weighments at one site.</summary>
+public sealed record SiteOperatingContext(WeighmentRules Rules, TimeZoneInfo TimeZone)
+{
+    /// <summary>The site's local calendar date, used for slip numbering and shift reporting.</summary>
+    public DateOnly LocalDate(DateTimeOffset utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, TimeZone).DateTime);
+}
+
 public interface ISiteRulesProvider
 {
-    Task<WeighmentRules> GetWeighmentRulesAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+    Task<SiteOperatingContext> GetAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+}
 
-    /// <summary>The site's local calendar date for slip numbering and shift reporting.</summary>
-    DateOnly ToSiteLocalDate(Guid siteId, DateTimeOffset utc);
+public interface IClientRepository
+{
+    Task<Client?> FindAsync(Guid clientId, CancellationToken cancellationToken);
+
+    Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
+
+    void Add(Client client);
+}
+
+public interface ISiteRepository
+{
+    /// <summary>Returns the site only if it belongs to the given client.</summary>
+    Task<Site?> FindAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Site>> ListAsync(Guid clientId, CancellationToken cancellationToken);
+
+    Task<bool> CodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken);
+
+    void Add(Site site);
+}
+
+public interface IInstallationRepository
+{
+    Task<int> CountActiveAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+}
+
+public interface IConfigurationRepository
+{
+    Task<ClientConfigurationProfile?> GetAsync(Guid clientId, CancellationToken cancellationToken);
+
+    /// <summary>Stores the profile, replacing any previous revision for the same client.</summary>
+    void Save(ClientConfigurationProfile profile);
 }
 
 public interface IAuditLog

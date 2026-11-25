@@ -19,6 +19,15 @@ public enum AuditAction
     UserLoginFailed,
     UserLogout,
     ConfigurationChanged,
+    ClientRegistered,
+    ClientProfileChanged,
+    ClientStatusChanged,
+    ClientLicenseChanged,
+    SiteCreated,
+    SiteUpdated,
+    SiteActivationChanged,
+    InstallationRegistered,
+    InstallationRevoked,
 }
 
 /// <summary>

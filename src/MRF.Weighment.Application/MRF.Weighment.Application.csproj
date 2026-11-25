@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\MRF.Weighment.Domain\MRF.Weighment.Domain.csproj" />
+    <ProjectReference Include="..\MRF.Weighment.ClientConfiguration\MRF.Weighment.ClientConfiguration.csproj" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,6 @@
 using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.ClientConfiguration;
+using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Configuration;
 using MRF.Weighment.Domain.Security;
@@ -105,8 +107,84 @@ public sealed class FakeRulesProvider : ISiteRulesProvider
 {
     public WeighmentRules Rules { get; set; } = new();
 
-    public Task<WeighmentRules> GetWeighmentRulesAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
-        Task.FromResult(Rules);
+    public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
 
-    public DateOnly ToSiteLocalDate(Guid siteId, DateTimeOffset utc) => DateOnly.FromDateTime(utc.UtcDateTime);
+    public Task<SiteOperatingContext> GetAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        Task.FromResult(new SiteOperatingContext(Rules, TimeZone));
+}
+
+/// <summary>In-memory tenancy and configuration store with staged adds, mirroring EF change tracking.</summary>
+public sealed class InMemoryTenancyStore : IClientRepository, ISiteRepository, IInstallationRepository, IConfigurationRepository, IAuditLog, ISyncOutbox, IUnitOfWork
+{
+    private readonly List<Client> _pendingClients = [];
+    private readonly List<Site> _pendingSites = [];
+    private readonly List<AuditEntry> _pendingAudit = [];
+    private readonly List<SyncOutboxItem> _pendingOutbox = [];
+    private readonly Dictionary<Guid, ClientConfigurationProfile> _pendingProfiles = [];
+
+    public List<Client> Clients { get; } = [];
+
+    public List<Site> Sites { get; } = [];
+
+    public Dictionary<Guid, ClientConfigurationProfile> Profiles { get; } = [];
+
+    /// <summary>Active installation counts keyed by site id.</summary>
+    public Dictionary<Guid, int> ActiveInstallations { get; } = [];
+
+    public List<AuditEntry> Audit { get; } = [];
+
+    public List<SyncOutboxItem> Outbox { get; } = [];
+
+    public int SaveCount { get; private set; }
+
+    public Task<Client?> FindAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult(Clients.SingleOrDefault(c => c.Id == clientId));
+
+    public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult(Clients.Any(c => c.Code == code));
+
+    public void Add(Client client) => _pendingClients.Add(client);
+
+    public Task<Site?> FindAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        Task.FromResult(Sites.SingleOrDefault(s => s.Id == siteId && s.ClientId == clientId));
+
+    public Task<IReadOnlyList<Site>> ListAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Site>>(Sites.Where(s => s.ClientId == clientId).ToList());
+
+    public Task<bool> CodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        Task.FromResult(Sites.Any(s => s.ClientId == clientId && s.Code == code));
+
+    public void Add(Site site) => _pendingSites.Add(site);
+
+    public Task<int> CountActiveAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        Task.FromResult(ActiveInstallations.GetValueOrDefault(siteId));
+
+    public Task<ClientConfigurationProfile?> GetAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult(Profiles.GetValueOrDefault(clientId));
+
+    public void Save(ClientConfigurationProfile profile) => _pendingProfiles[profile.ClientId] = profile;
+
+    public void Add(AuditEntry entry) => _pendingAudit.Add(entry);
+
+    public void Enqueue(SyncOutboxItem item) => _pendingOutbox.Add(item);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        Clients.AddRange(_pendingClients);
+        Sites.AddRange(_pendingSites);
+        foreach (var (id, profile) in _pendingProfiles)
+        {
+            Profiles[id] = profile;
+        }
+
+        Audit.AddRange(_pendingAudit);
+        Outbox.AddRange(_pendingOutbox);
+        _pendingClients.Clear();
+        _pendingSites.Clear();
+        _pendingProfiles.Clear();
+        _pendingAudit.Clear();
+        _pendingOutbox.Clear();
+        SaveCount++;
+        return Task.CompletedTask;
+    }
 }

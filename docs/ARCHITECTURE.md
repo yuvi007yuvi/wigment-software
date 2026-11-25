@@ -18,7 +18,7 @@ Projects from the PRD's structure are added in the phase that first needs them. 
 
 | Project | Phase |
 |---|---|
-| ClientConfiguration | 2 |
+| ClientConfiguration (done; Application → ClientConfiguration → Domain) | 2 |
 | LocalDatabase (EF Core + SQLite, migrations), Security | 3 |
 | Hardware (serial/TCP + simulator) | 5 |
 | Printing (QuestPDF) | 6 |
@@ -50,6 +50,15 @@ Slip numbers come from `SlipNumberFormat`, for example `{PREFIX}/{YYYY}/{INST}/{
 - **If a site has more than one installation, the pattern must include `{INST}`**, an installation code issued at registration. Two offline installations then can never produce the same number. `SlipNumberFormat.IsUniqueAcrossInstallations` lets configuration validation enforce this in Phase 2.
 - The PRD example `MRF/2026/00001` (no `{INST}`) is only safe for a site with a single installation.
 - Alternative, if a client insists on a shared sequence without an installation code: cloud-allocated number blocks. This is not implemented, because it needs connectivity before the next block can be issued.
+
+## Client configuration (Phase 2)
+
+- Each client has one `ClientConfigurationProfile`. It holds client-wide **defaults** plus optional **per-site overrides**.
+- An override replaces a whole section (General, Weighment or Slip) for that site. There is no field-by-field merging, so what applies at a site is always one complete, visible section.
+- The profile has a single `Revision`. It is used for optimistic concurrency and for sync, and is audited as entity type `client_configuration`.
+- Validation runs against the facts of each **site**, such as its number of active installations. A change is rejected, with every issue listed by site code, if it would make *any* active site invalid. Creating or reactivating a site also re-validates.
+- Storage and distribution format: strict JSON (`ConfigurationJson`). It carries a `schemaVersion`, writes enums as names and weights as exact kg decimals, and rejects unknown fields. A newer schema is refused rather than partially applied.
+- Client isolation: every query takes the session's ClientId. Another client's site or client record returns NotFound.
 
 ## Data directory
 

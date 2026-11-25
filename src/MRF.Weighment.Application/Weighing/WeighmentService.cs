@@ -54,7 +54,8 @@ public sealed class WeighmentService
         Require(Permission.CreateWeighment);
         RequireCapturePermission(command.FirstWeight.Mode);
 
-        var rules = await _rules.GetWeighmentRulesAsync(_session.ClientId, _session.SiteId, cancellationToken).ConfigureAwait(false);
+        var site = await _rules.GetAsync(_session.ClientId, _session.SiteId, cancellationToken).ConfigureAwait(false);
+        var rules = site.Rules;
         rules.EnsureDirectionAllowed(command.Direction);
         var sequence = rules.ResolveSequence(command.Sequence);
         rules.EnsureRequiredFields(command.PartyId, command.DriverName, command.DriverMobile, command.Remarks);
@@ -71,7 +72,7 @@ public sealed class WeighmentService
         }
 
         var slipNumber = await _slipNumbers
-            .AllocateAsync(_session.SiteId, _rules.ToSiteLocalDate(_session.SiteId, now), cancellationToken)
+            .AllocateAsync(_session.SiteId, site.LocalDate(now), cancellationToken)
             .ConfigureAwait(false);
 
         var transaction = WeighmentTransaction.Start(
@@ -103,11 +104,11 @@ public sealed class WeighmentService
         RequireCapturePermission(command.SecondWeight.Mode);
 
         var transaction = await LoadAsync(command.TransactionId, command.ExpectedRevision, cancellationToken).ConfigureAwait(false);
-        var rules = await _rules.GetWeighmentRulesAsync(_session.ClientId, _session.SiteId, cancellationToken).ConfigureAwait(false);
+        var site = await _rules.GetAsync(_session.ClientId, _session.SiteId, cancellationToken).ConfigureAwait(false);
 
         var now = _clock.UtcNow;
         var reading = ToReading(command.SecondWeight, now);
-        rules.EnsureReadingAcceptable(reading);
+        site.Rules.EnsureReadingAcceptable(reading);
 
         var previous = Snapshot(transaction);
         transaction.CaptureSecondReading(reading);
