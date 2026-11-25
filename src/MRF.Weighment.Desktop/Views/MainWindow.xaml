@@ -32,6 +32,9 @@
       <TabItem Header="Masters" Visibility="{Binding CanManageMasters, Converter={StaticResource BoolToVisibility}}">
         <views:MastersView DataContext="{Binding Masters}" />
       </TabItem>
+      <TabItem Header="Hardware" Visibility="{Binding CanConfigureHardware, Converter={StaticResource BoolToVisibility}}">
+        <views:HardwareSettingsView DataContext="{Binding Hardware}" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

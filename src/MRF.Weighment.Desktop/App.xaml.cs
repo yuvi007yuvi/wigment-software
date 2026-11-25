@@ -10,6 +10,7 @@ using MRF.Weighment.Application.Security;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Desktop.ViewModels;
 using MRF.Weighment.Desktop.Views;
+using MRF.Weighment.Hardware;
 using MRF.Weighment.LocalDatabase;
 using MRF.Weighment.Security;
 using Serilog;
@@ -55,6 +56,9 @@ public partial class App : System.Windows.Application
                 services.AddWeighmentApplication();
                 services.AddLocalDatabase(LocalDatabaseSetup.BuildConnectionString(DatabasePath));
                 services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+                services.AddWeighbridgeHardware();
+                services.AddSingleton<LiveWeightViewModel>();
+                services.AddSingleton<HardwareSettingsViewModel>();
 
                 services.AddTransient<SetupViewModel>();
                 services.AddTransient<SetupWindow>();
@@ -120,7 +124,16 @@ public partial class App : System.Windows.Application
         if (_host is not null)
         {
             await _host.StopAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-            _host.Dispose();
+
+            // Async disposal: the indicator monitor must close its port/socket cleanly.
+            if (_host is IAsyncDisposable asyncHost)
+            {
+                await asyncHost.DisposeAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                _host.Dispose();
+            }
         }
 
         await Log.CloseAndFlushAsync().ConfigureAwait(true);

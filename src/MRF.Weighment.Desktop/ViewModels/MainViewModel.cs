@@ -21,6 +21,7 @@ public sealed partial class MainViewModel : ViewModelBase
         WeighmentViewModel weighment,
         TransactionsViewModel transactions,
         MastersViewModel masters,
+        HardwareSettingsViewModel hardware,
         IServiceScopeFactory scopes)
         : base(scopes)
     {
@@ -31,7 +32,9 @@ public sealed partial class MainViewModel : ViewModelBase
         Weighment = weighment;
         Transactions = transactions;
         Masters = masters;
+        Hardware = hardware;
         Masters.MastersChanged += async (_, _) => await ReloadWeighmentAsync().ConfigureAwait(true);
+        Hardware.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         _session.Changed += (_, _) => RefreshUser();
         RefreshUser();
     }
@@ -45,6 +48,10 @@ public sealed partial class MainViewModel : ViewModelBase
     public TransactionsViewModel Transactions { get; }
 
     public MastersViewModel Masters { get; }
+
+    public HardwareSettingsViewModel Hardware { get; }
+
+    [ObservableProperty] private bool _canConfigureHardware;
 
     [ObservableProperty] private string _userStatus = string.Empty;
     [ObservableProperty] private string _registrationStatus = string.Empty;
@@ -87,6 +94,11 @@ public sealed partial class MainViewModel : ViewModelBase
         {
             await Masters.LoadAsync().ConfigureAwait(true);
         }
+
+        if (CanConfigureHardware)
+        {
+            Hardware.Load(_site);
+        }
     }
 
     [RelayCommand]
@@ -114,6 +126,7 @@ public sealed partial class MainViewModel : ViewModelBase
         CanWeigh = permissions.Contains(Permission.CreateWeighment);
         CanViewTransactions = permissions.Contains(Permission.ViewOwnTransactions) || permissions.Contains(Permission.ViewSiteTransactions);
         CanManageMasters = permissions.Contains(Permission.ManageMasters);
+        CanConfigureHardware = permissions.Contains(Permission.ConfigureHardware);
         if (!_session.IsProvisioned)
         {
             RegistrationStatus = "Installation not set up";

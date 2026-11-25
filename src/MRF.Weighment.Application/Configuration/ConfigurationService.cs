@@ -86,6 +86,29 @@ public sealed class ConfigurationService
     }
 
     /// <summary>
+    /// Sets the weighbridge indicator settings for one site. Uses its own permission
+    /// (<see cref="Permission.ConfigureHardware"/>) so hardware can be set up without full settings rights.
+    /// </summary>
+    public async Task<ClientConfigurationProfile> SetSiteHardwareAsync(
+        Guid siteId,
+        HardwareSettings hardware,
+        int expectedRevision,
+        string? reason,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        _recorder.Require(Permission.ConfigureHardware);
+        _ = await _sites.FindAsync(_session.ClientId, siteId, cancellationToken).ConfigureAwait(false)
+            ?? throw new NotFoundException("Site", siteId);
+
+        var current = await LoadAsync(expectedRevision, cancellationToken).ConfigureAwait(false);
+        var existing = current.SiteOverrides.GetValueOrDefault(siteId) ?? new SiteOverride();
+        var updated = current.WithSiteOverride(siteId, existing with { Hardware = hardware });
+        await ValidateAsync(updated, onlySiteId: siteId, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(current, updated, siteId, reason ?? "Hardware settings changed", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Validates the profile for every active site (or just one). Also used by site and
     /// installation changes that alter the facts validation depends on.
     /// </summary>

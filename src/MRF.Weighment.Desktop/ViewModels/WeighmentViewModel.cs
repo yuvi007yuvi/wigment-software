@@ -21,13 +21,18 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     private readonly ISessionContext _session;
     private WeighmentRules _rules = new();
 
-    public WeighmentViewModel(IServiceScopeFactory scopes, ISessionContext session)
+    public WeighmentViewModel(IServiceScopeFactory scopes, ISessionContext session, LiveWeightViewModel live)
         : base(scopes)
     {
         _session = session;
+        Live = live;
     }
 
+    public LiveWeightViewModel Live { get; }
+
     public DisplayFormat Format { get; private set; } = DisplayFormat.Default;
+
+    [ObservableProperty] private bool _automaticCaptureAllowed;
 
     public ObservableCollection<WeighmentDirection> Directions { get; } = [];
 
@@ -71,8 +76,13 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         Format = site.Format;
         UnitLabel = Format.UnitLabel;
         _rules = site.Configuration.Weighment;
-        ManualEntryAllowed = _rules.ManualEntryAllowed;
+        ManualEntryAllowed = _rules.ManualEntryAllowed && _session.Permissions.Contains(Permission.EnterManualWeight);
         CanCancel = _session.Permissions.Contains(Permission.CancelTransaction);
+
+        await Live.StartAsync(site.Configuration.Hardware, Format).ConfigureAwait(true);
+        AutomaticCaptureAllowed = _rules.AutomaticCaptureAllowed
+            && site.Configuration.Hardware.Connection != ClientConfiguration.IndicatorConnection.None
+            && _session.Permissions.Contains(Permission.CaptureAutomaticWeight);
 
         Directions.Clear();
         if (_rules.InwardEnabled)
@@ -125,6 +135,38 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
+        await StartWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CaptureFirstFromIndicatorAsync()
+    {
+        LastResult = null;
+        if (!Live.Monitor.TryGetCapturableWeight(out var kg, out var reason))
+        {
+            ErrorMessage = reason;
+            return;
+        }
+
+        await StartWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CaptureSecondFromIndicatorAsync()
+    {
+        LastResult = null;
+        if (!Live.Monitor.TryGetCapturableWeight(out var kg, out var reason))
+        {
+            ErrorMessage = reason;
+            return;
+        }
+
+        await CompleteWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
+    }
+
+    private async Task StartWeighmentAsync(CapturedWeight weight)
+    {
+        var kg = weight.Kilograms;
         if (SelectedMaterial is null)
         {
             ErrorMessage = "Select a material.";
@@ -140,7 +182,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             DriverName,
             DriverMobile,
             Remarks,
-            new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false));
+            weight);
 
         WeighmentSummary? result = null;
         if (await RunAsync<WeighmentService>(async s => result = await s.StartAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
@@ -168,9 +210,20 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
+        await CompleteWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
+    }
+
+    private async Task CompleteWeighmentAsync(CapturedWeight weight)
+    {
+        if (SelectedOpen is null)
+        {
+            ErrorMessage = "Select an open weighment.";
+            return;
+        }
+
         var open = SelectedOpen.Item;
         WeighmentSummary? result = null;
-        var command = new CompleteWeighmentCommand(open.Id, open.Revision, new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false));
+        var command = new CompleteWeighmentCommand(open.Id, open.Revision, weight);
         if (await RunAsync<WeighmentService>(async s => result = await s.CompleteAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
         {
             LastResult = $"Slip {result!.SlipNumber} completed: gross {Format.WeightWithUnit(result.GrossKg)}, tare {Format.WeightWithUnit(result.TareKg)}, net {Format.WeightWithUnit(result.NetKg)}.";

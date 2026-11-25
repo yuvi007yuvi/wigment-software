@@ -47,6 +47,8 @@ public sealed record ConfigurationSections
 
     public SlipSettings Slip { get; init; } = new();
 
+    public HardwareSettings Hardware { get; init; } = new();
+
     /// <summary>Client-wide only; sites cannot override security.</summary>
     public SecuritySettings Security { get; init; } = new();
 }
@@ -63,8 +65,10 @@ public sealed record SiteOverride
 
     public SlipSettings? Slip { get; init; }
 
+    public HardwareSettings? Hardware { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsEmpty => General is null && Weighment is null && Slip is null;
+    public bool IsEmpty => General is null && Weighment is null && Slip is null && Hardware is null;
 }
 
 /// <summary>
@@ -112,6 +116,7 @@ public sealed record ClientConfigurationProfile
             site?.General ?? Defaults.General,
             site?.Weighment ?? Defaults.Weighment,
             site?.Slip ?? Defaults.Slip,
+            site?.Hardware ?? Defaults.Hardware,
             Defaults.Security);
     }
 }
@@ -124,4 +129,5 @@ public sealed record EffectiveConfiguration(
     GeneralSettings General,
     WeighmentRules Weighment,
     SlipSettings Slip,
+    HardwareSettings Hardware,
     SecuritySettings Security);

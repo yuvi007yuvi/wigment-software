@@ -8,8 +8,8 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 2 | Client and site management | **Done** (2026-11-25) |
 | 3 | Local database (EF Core + SQLite) and user management | **Done** (2026-11-25) |
 | 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
-| 5 | Hardware integration | Next. **Needs indicator brand/model/protocol specs** for the production protocol |
-| 6 | Slip generation and printing | Pending |
+| 5 | Hardware integration | **Done with simulator** (2026-11-25). The production protocol for each client's indicator is **not yet validated**: it needs the brand, model and manual, and a captured sample |
+| 6 | Slip generation and printing | Next |
 | 7 | Cloud integration and synchronization (Supabase) | Pending. Needs a Supabase project |
 | 8 | Reports and analytics | Pending |
 | 9 | Security, audit and backup | Pending |
@@ -146,3 +146,48 @@ Not covered yet:
 - **UI for per-site master restrictions and vehicle masters.** The service already supports site restrictions.
 - **Slips:** printing and the slip itself come in Phase 6.
 - **Message formatting:** the gross < tare error shows weights in the domain's fixed format (`24560.000 kg`), not the site's display format.
+
+## Phase 5: verification record (2026-11-25), simulator first
+
+- `dotnet build` succeeded with 0 warnings and 0 errors.
+- `dotnet test` ran 190 tests: 190 passed, 0 failed. That is 26 new tests.
+  - The 24 hardware tests were run 4 more times in a row, all passing, to check for timing flakiness.
+  - **Real loopback TCP socket tests:** a steady weight streams and becomes capturable. The server hangs up, the app detects the disconnect, then **reconnects automatically** and picks up the new readings. A silent link goes to **NoData** and capture is refused. An unreachable host shows Disconnected with a retry message.
+  - **Simulator through the full monitor:** the reading settles, motion after a change blocks capture, and it settles again at the new weight. Negative weights are never capturable.
+  - **Parser, splitter and stability unit tests:** these cover frames split across reads, STX/ETX handling, garbage overflow, a second (non-default) frame format, implied decimals, and t/g units.
+- **Desktop UI smoke test**, run through Windows UI Automation against a scratch data folder:
+  1. With no indicator configured, the live panel showed `----- | No indicator configured – manual entry`.
+  2. The **Hardware** tab set Connection to Simulator. After saving, the panel showed `0 | STABLE · Simulator`.
+  3. "Drive on" 24560 gave `23740 | MOTION`, then `24560 | STABLE`. **Capture first weight from indicator** issued slip `S1/2026/A1/00001`.
+  4. "Drive on" 9870, then capturing immediately, was **refused**: "The weight is not stable yet." After it settled at `9870 | STABLE`, capture completed: gross 24560, tare 9870, **net 14690 kg**.
+  5. Switching Connection back to None returned the panel to manual entry. The app closed cleanly, and the log had no warnings.
+
+Delivered:
+- **`HardwareSettings` configuration section** (per site, overridable):
+  - Connection: None, Simulator, Serial or Tcp.
+  - Serial settings: COM port, baud rate, data bits, parity, stop bits. TCP settings: host, port, timeout.
+  - **Configurable frame parser:** terminator, a regex with `weight`/`sign`/`status` groups, stable status values, unit on the wire (kg/t/g), and implied decimals.
+  - Stability settings: software, indicator flag or both, plus threshold, window and minimum samples. Also a no-data timeout and a maximum reading age.
+  - All of it is validated. Older JSON documents without the section still load.
+- **`MRF.Weighment.Hardware`** project:
+  - Serial, TCP and simulator transports, `FrameSplitter`, `RegexFrameParser` and `StabilityDetector`.
+  - `IndicatorMonitor`: background reading, reconnect with exponential backoff (1 s up to 30 s), a no-data watchdog, and a forced reconnect after a long silence.
+  - `SimulatedWeighbridge`: approaches the target with swing, settles, and quantizes to a 10 kg division.
+  - **No indicator brand or protocol is hard-coded.**
+- **Capture safety:**
+  - An automatic capture takes its weight from `IndicatorMonitor.TryGetCapturableWeight`, never from the screen text.
+  - The reading must be live, stable, non-negative and fresher than the maximum reading age.
+  - Automatic captures are stored as `Automatic`/stable. Manual entries are always stored as not stable.
+- **`ConfigurationService.SetSiteHardwareAsync`:** requires the Configure Hardware permission, validates the settings, and is audited.
+- **Desktop:**
+  - Live weight panel: green when stable, amber when moving, grey when there is no data. It shows the connection status.
+  - Simulator control panel, shown only in Simulator mode and clearly labelled as not a real weighbridge.
+  - **Capture … from indicator** buttons appear only when automatic capture is allowed and an indicator is configured. Manual buttons appear only when manual entry is allowed.
+  - **Hardware** settings tab, which lists the COM ports present on the machine.
+  - The indicator connection is closed cleanly on exit.
+
+**Not validated yet** (to be done with the client's actual indicator):
+- **Serial transport:** compiled, but not run against a COM port, because no physical or virtual serial device was available.
+- **Real indicators:** the frame format of any real brand or model. The default pattern matches the simulator only.
+- **Request/response indicators:** ones that send only when polled, rather than streaming continuously. These would need a "poll command" setting.
+- **Hardware settings scope:** they are currently per **site**. Two PCs at one site with different COM ports would need a per-installation override.

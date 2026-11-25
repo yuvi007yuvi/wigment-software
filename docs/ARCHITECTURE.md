@@ -20,7 +20,7 @@ Projects from the PRD's structure are added in the phase that first needs them. 
 |---|---|
 | ClientConfiguration (done; Application → ClientConfiguration → Domain) | 2 |
 | LocalDatabase (EF Core + SQLite, migrations), Security (done; both implement Application ports) | 3 |
-| Hardware (serial/TCP + simulator) | 5 |
+| Hardware (serial/TCP + simulator; done, references only ClientConfiguration) | 5 |
 | Printing (QuestPDF) | 6 |
 | CloudSync (Supabase) | 7 |
 | Reporting (ClosedXML/CSV/PDF) | 8 |
@@ -96,6 +96,20 @@ The app applies pending migrations at startup. A test fails if the model has cha
 - Unknown usernames and wrong passwords produce the same message, and both run a password-hash check so the response time doesn't differ. Every attempt is audited. Failures by unknown users use the well-known `Unauthenticated` user id.
 - Lockout counters are per-installation security state. They don't bump the user's `revision` and are not synced.
 - **Effective permissions** = the role's override in the client's `SecuritySettings`, or else the default matrix. Super Admin users never exist locally.
+
+## Weighbridge indicator (Phase 5)
+
+```
+transport (Serial | TCP | Simulator) → FrameSplitter → RegexFrameParser → StabilityDetector → IndicatorMonitor.Current
+                                                                                        ↓
+                                              UI live panel (display only)   TryGetCapturableWeight → WeighmentService (Automatic)
+```
+
+- **Configuration, not code, per brand.** Every indicator differs in framing, field layout, units and status flags. The parser is a regular expression with named groups, set per site in `HardwareSettings.Parser`. Onboarding a new indicator means capturing a few real frames, writing and validating the pattern, and recording it in the client's configuration.
+- **Stability.** Choose software stability (spread within a threshold over a window), the indicator's own stable flag, or both.
+- **Captures are taken from the monitor, never from the screen.** The reading must be live, stable, non-negative and fresh (within `MaxReadingAgeMilliseconds`).
+- **Resilience.** Reconnects with exponential backoff (1 s up to 30 s). A watchdog shows NoData when frames stop arriving, and forces a reconnect after a silence three times the no-data timeout.
+- **Simulator.** It sends the default frame format through the same splitter and parser path as real hardware, so the whole pipeline is exercised in development and training.
 
 ## Data directory
 

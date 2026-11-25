@@ -171,6 +171,27 @@ public class MastersAndQueriesTests
     }
 
     [Fact]
+    public async Task Capture_mode_and_stability_are_persisted_per_reading()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+
+        var start = Start(h.MaterialId, 24_560m, "AUTO1") with { FirstWeight = new CapturedWeight(24_560m, WeightCaptureMode.Automatic, WasStable: true) };
+        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(start));
+        await h.RunAsync<WeighmentService, WeighmentSummary>(s =>
+            s.CompleteAsync(new CompleteWeighmentCommand(tx.Id, tx.Revision, new CapturedWeight(9_870m, WeightCaptureMode.Manual, WasStable: true))));
+
+        await h.RunAsync<WeighmentDbContext>(async db =>
+        {
+            var stored = await db.WeighmentTransactions.SingleAsync();
+            Assert.Equal(WeightCaptureMode.Automatic, stored.FirstReading.Mode);
+            Assert.True(stored.FirstReading.WasStable);
+            Assert.Equal(WeightCaptureMode.Manual, stored.SecondReading!.Mode);
+            Assert.False(stored.SecondReading.WasStable); // manual entries are never recorded as indicator-stable
+        });
+    }
+
+    [Fact]
     public async Task Weighment_with_unknown_material_fails_before_using_a_slip_number()
     {
         await using var h = await LocalDbHarness.CreateAsync();

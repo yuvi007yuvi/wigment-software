@@ -22,5 +22,6 @@
     <ProjectReference Include="..\..\src\MRF.Weighment.Application\MRF.Weighment.Application.csproj" />
     <ProjectReference Include="..\..\src\MRF.Weighment.LocalDatabase\MRF.Weighment.LocalDatabase.csproj" />
     <ProjectReference Include="..\..\src\MRF.Weighment.Security\MRF.Weighment.Security.csproj" />
+    <ProjectReference Include="..\..\src\MRF.Weighment.Hardware\MRF.Weighment.Hardware.csproj" />
   </ItemGroup>
 </Project>

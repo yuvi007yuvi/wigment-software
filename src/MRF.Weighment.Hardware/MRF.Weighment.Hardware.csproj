@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Weighbridge indicator integration: transports (serial, TCP, simulator), configurable frame
+       parsing, stability detection and connection monitoring. No brand-specific code. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="System.IO.Ports" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MRF.Weighment.ClientConfiguration\MRF.Weighment.ClientConfiguration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MRF.Weighment.Tests" />
+  </ItemGroup>
+</Project>
