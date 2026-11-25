@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Application;
 using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Security;
 using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.LocalDatabase;
@@ -35,15 +36,19 @@ public sealed class LocalDbHarness : IAsyncDisposable
 
     public string ConnectionString { get; private init; } = string.Empty;
 
-    public static async Task<LocalDbHarness> CreateAsync()
+    /// <param name="migrate">Apply all migrations (false to start from an empty database).</param>
+    /// <param name="databaseFile">Use a real database file (as in production) instead of shared-cache memory.</param>
+    public static async Task<LocalDbHarness> CreateAsync(bool migrate = true, string? databaseFile = null)
     {
-        var connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = "test-" + Guid.NewGuid().ToString("N"),
-            Mode = SqliteOpenMode.Memory,
-            Cache = SqliteCacheMode.Shared,
-            ForeignKeys = true,
-        }.ToString();
+        var connectionString = databaseFile is not null
+            ? LocalDatabaseSetup.BuildConnectionString(databaseFile)
+            : new SqliteConnectionStringBuilder
+            {
+                DataSource = "test-" + Guid.NewGuid().ToString("N"),
+                Mode = SqliteOpenMode.Memory,
+                Cache = SqliteCacheMode.Shared,
+                ForeignKeys = true,
+            }.ToString();
 
         // An in-memory database lives as long as at least one connection is open.
         var keepAlive = new SqliteConnection(connectionString);
@@ -57,7 +62,11 @@ public sealed class LocalDbHarness : IAsyncDisposable
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
         var harness = new LocalDbHarness(keepAlive, services) { ConnectionString = connectionString };
-        await harness.RunAsync<WeighmentDbContext>(db => LocalDatabaseSetup.InitializeAsync(db));
+        if (migrate)
+        {
+            await harness.RunAsync<WeighmentDbContext>(db => LocalDatabaseSetup.InitializeAsync(db));
+        }
+
         return harness;
     }
 
@@ -99,8 +108,21 @@ public sealed class LocalDbHarness : IAsyncDisposable
         return await SignInAsync(AdminUsername, AdminPassword);
     }
 
-    public Task<SignedInUser> SignInAsync(string username, string password) =>
-        RunAsync<AuthenticationService, SignedInUser>(a => a.SignInAsync(username, password));
+    /// <summary>An active, all-sites material created the first time an admin signs in.</summary>
+    public Guid MaterialId { get; private set; }
+
+    public async Task<SignedInUser> SignInAsync(string username, string password)
+    {
+        var user = await RunAsync<AuthenticationService, SignedInUser>(a => a.SignInAsync(username, password));
+        if (MaterialId == Guid.Empty && user.Permissions.Contains(MRF.Weighment.Domain.Security.Permission.ManageMasters))
+        {
+            var material = await RunAsync<MasterDataService, MaterialSummary>(m =>
+                m.CreateMaterialAsync(new MaterialInput("TEST-MAT", "Test material", null, [])));
+            MaterialId = material.Id;
+        }
+
+        return user;
+    }
 
     public async ValueTask DisposeAsync()
     {

@@ -19,8 +19,8 @@ namespace MRF.Weighment.Tests.LocalDatabase;
 /// <summary>End-to-end tests against a real (in-memory) SQLite database with the real migration applied.</summary>
 public class LocalDatabaseTests
 {
-    private static StartWeighmentCommand Start(decimal kg, string vehicle = "MH12AB1234") =>
-        new(WeighmentDirection.Inward, null, vehicle, Guid.CreateVersion7(), null, null, null, null, new CapturedWeight(kg, WeightCaptureMode.Manual, false));
+    private static StartWeighmentCommand Start(Guid materialId, decimal kg, string vehicle = "MH12AB1234") =>
+        new(WeighmentDirection.Inward, null, vehicle, materialId, null, null, null, null, new CapturedWeight(kg, WeightCaptureMode.Manual, false));
 
     [Fact]
     public async Task Migration_creates_schema_with_no_pending_changes()
@@ -66,8 +66,8 @@ public class LocalDatabaseTests
         await h.ProvisionAndSignInAsync();
         h.Clock.UtcNow = new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero);
 
-        var first = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(24_560.125m)));
-        var second = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(18_000m, "KA01X9")));
+        var first = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 24_560.125m)));
+        var second = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 18_000m, "KA01X9")));
         h.Clock.UtcNow = h.Clock.UtcNow.AddMinutes(35);
         var done = await h.RunAsync<WeighmentService, WeighmentSummary>(s =>
             s.CompleteAsync(new CompleteWeighmentCommand(first.Id, first.Revision, new CapturedWeight(9_870.005m, WeightCaptureMode.Manual, false))));
@@ -103,7 +103,7 @@ public class LocalDatabaseTests
         // Allocate without saving: the increment is discarded with the scope.
         await h.RunAsync<ISlipNumberAllocator>(a => a.AllocateAsync(h.Session.SiteId, new DateOnly(2026, 1, 1), default));
 
-        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(10_000m)));
+        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 10_000m)));
         Assert.EndsWith("/00001", tx.SlipNumber, StringComparison.Ordinal);
     }
 
@@ -115,9 +115,9 @@ public class LocalDatabaseTests
         await h.SignInAsync(LocalDbHarness.AdminUsername, LocalDbHarness.AdminPassword);
 
         h.Clock.UtcNow = new DateTimeOffset(2026, 12, 31, 18, 0, 0, TimeSpan.Zero); // 23:30 IST, still 2026
-        var a = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(10_000m, "AA11")));
+        var a = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 10_000m, "AA11")));
         h.Clock.UtcNow = new DateTimeOffset(2026, 12, 31, 19, 0, 0, TimeSpan.Zero); // 00:30 IST, 2027
-        var b = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(10_000m, "BB22")));
+        var b = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 10_000m, "BB22")));
 
         Assert.Equal("S1/2026/A1/00001", a.SlipNumber);
         Assert.Equal("S1/2027/A1/00001", b.SlipNumber);
@@ -143,7 +143,7 @@ public class LocalDatabaseTests
     {
         await using var h = await LocalDbHarness.CreateAsync();
         await h.ProvisionAndSignInAsync();
-        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(10_000m)));
+        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 10_000m)));
 
         await h.RunAsync<WeighmentDbContext>(async db =>
         {
@@ -184,7 +184,7 @@ public class LocalDatabaseTests
             profile.Revision,
             "Client prefix"));
 
-        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(10_000m)));
+        var tx = await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.StartAsync(Start(h.MaterialId, 10_000m)));
         Assert.StartsWith("MRF/", tx.SlipNumber, StringComparison.Ordinal);
         Assert.Equal(profile.Revision + 1, (await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync())).Revision);
     }

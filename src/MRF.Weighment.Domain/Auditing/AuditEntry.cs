@@ -34,6 +34,9 @@ public enum AuditAction
     UserActivationChanged,
     UserPasswordChanged,
     UserPasswordReset,
+    MasterCreated,
+    MasterUpdated,
+    MasterActivationChanged,
 }
 
 /// <summary>

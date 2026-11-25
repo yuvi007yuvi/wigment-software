@@ -83,6 +83,11 @@ dotnet ef migrations add <Name> --project src/MRF.Weighment.LocalDatabase --star
 
 The app applies pending migrations at startup. A test fails if the model has changes no migration captures.
 
+**Migration rules learned the hard way (Phase 4):**
+- **Backup first.** Some SQLite schema changes (table rebuilds) cannot run in one transaction. So before upgrading an existing database, `InitializeAsync` takes a `VACUUM INTO` copy to `backups\pre-migration-<last-applied>-<utc>.db`.
+- **Rebuilds drop triggers.** A SQLite table rebuild (adding a foreign key, changing a column) drops that table's triggers. EF runs rebuilds at the **end** of a migration, so trigger SQL inside the same migration runs too early and is lost. Restore triggers in a **separate, later** migration (see `RestoreWeighmentTriggers`). The test `Protective_triggers_exist_after_all_migrations` fails if any trigger is missing.
+- **Test upgrades against a real file.** Upgrade tests must use a file database: `VACUUM INTO` from an in-memory database writes to memory, not disk.
+
 **Unit of work.** Each UI action runs in its own DI scope, which gives it one `DbContext`. A failed save clears that context, so a retry can't half-apply earlier changes.
 
 ## Sign-in and users (Phase 3)

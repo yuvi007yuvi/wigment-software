@@ -33,6 +33,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ClientAdministrationService>();
         services.AddScoped<SiteManagementService>();
         services.AddScoped<WeighmentService>();
+        services.AddScoped<WeighmentQueryService>();
+        services.AddScoped<Masters.MasterDataService>();
         services.AddScoped<AuthenticationService>();
         services.AddScoped<UserManagementService>();
         services.AddScoped<InstallationProvisioningService>();

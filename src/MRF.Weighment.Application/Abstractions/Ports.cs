@@ -2,6 +2,7 @@ using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.Domain.Configuration;
+using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Slips;
 using MRF.Weighment.Domain.Weighing;
@@ -106,6 +107,79 @@ public interface IUserRepository
     Task<IReadOnlyList<User>> ListAsync(Guid clientId, CancellationToken cancellationToken);
 
     void Add(User user);
+}
+
+public interface IMasterRepository
+{
+    Task<Material?> FindMaterialAsync(Guid clientId, Guid materialId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Material>> ListMaterialsAsync(Guid clientId, CancellationToken cancellationToken);
+
+    Task<bool> MaterialCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken);
+
+    void Add(Material material);
+
+    Task<Party?> FindPartyAsync(Guid clientId, Guid partyId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Party>> ListPartiesAsync(Guid clientId, CancellationToken cancellationToken);
+
+    Task<bool> PartyCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken);
+
+    void Add(Party party);
+}
+
+/// <summary>Filter for weighment lists. Client and site are always required.</summary>
+public sealed record WeighmentQuery(
+    Guid ClientId,
+    Guid SiteId,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null,
+    WeighmentStatus? Status = null,
+    string? VehicleContains = null,
+    Guid? CreatedByUserId = null,
+    int Limit = 500);
+
+/// <summary>Flat read model for lists and grids. Weights are exact kilograms.</summary>
+public sealed record WeighmentListItem(
+    Guid Id,
+    string SlipNumber,
+    WeighmentDirection Direction,
+    WeighmentSequence Sequence,
+    WeighmentStatus Status,
+    string VehicleNumber,
+    Guid MaterialId,
+    string MaterialName,
+    Guid? PartyId,
+    string? PartyName,
+    string? DriverName,
+    string? DriverMobile,
+    string? Remarks,
+    decimal FirstWeightKg,
+    DateTimeOffset FirstCapturedAtUtc,
+    WeightCaptureMode FirstCaptureMode,
+    decimal? SecondWeightKg,
+    DateTimeOffset? SecondCapturedAtUtc,
+    WeightCaptureMode? SecondCaptureMode,
+    Guid CreatedByUserId,
+    string CreatedByName,
+    string? CancellationReason,
+    int Revision)
+{
+    public decimal? GrossKg => SecondWeightKg is null ? (Sequence == WeighmentSequence.GrossFirst ? FirstWeightKg : null)
+        : Sequence == WeighmentSequence.GrossFirst ? FirstWeightKg : SecondWeightKg;
+
+    public decimal? TareKg => SecondWeightKg is null ? (Sequence == WeighmentSequence.TareFirst ? FirstWeightKg : null)
+        : Sequence == WeighmentSequence.TareFirst ? FirstWeightKg : SecondWeightKg;
+
+    public decimal? NetKg => GrossKg is { } g && TareKg is { } t ? g - t : null;
+}
+
+public interface IWeighmentQueries
+{
+    /// <summary>Newest first.</summary>
+    Task<IReadOnlyList<WeighmentListItem>> ListAsync(WeighmentQuery query, CancellationToken cancellationToken);
+
+    Task<WeighmentListItem?> GetAsync(Guid clientId, Guid siteId, Guid id, CancellationToken cancellationToken);
 }
 
 /// <summary>Returns the tracked counter for the key, creating it if needed; it is saved with the unit of work.</summary>

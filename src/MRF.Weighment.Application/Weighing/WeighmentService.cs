@@ -21,6 +21,7 @@ public sealed class WeighmentService
 
     private readonly ISessionContext _session;
     private readonly IWeighmentRepository _repository;
+    private readonly IMasterRepository _masters;
     private readonly ISlipNumberAllocator _slipNumbers;
     private readonly ISiteRulesProvider _rules;
     private readonly IAuditLog _audit;
@@ -31,6 +32,7 @@ public sealed class WeighmentService
     public WeighmentService(
         ISessionContext session,
         IWeighmentRepository repository,
+        IMasterRepository masters,
         ISlipNumberAllocator slipNumbers,
         ISiteRulesProvider rules,
         IAuditLog audit,
@@ -40,6 +42,7 @@ public sealed class WeighmentService
     {
         _session = session;
         _repository = repository;
+        _masters = masters;
         _slipNumbers = slipNumbers;
         _rules = rules;
         _audit = audit;
@@ -64,6 +67,7 @@ public sealed class WeighmentService
         var now = _clock.UtcNow;
         var reading = ToReading(command.FirstWeight, now);
         rules.EnsureReadingAcceptable(reading);
+        await EnsureMastersUsableAsync(command, cancellationToken).ConfigureAwait(false);
 
         if (rules.DuplicateVehicleRule == Domain.Configuration.DuplicateVehicleRule.BlockWhileOpen
             && await _repository.HasOpenWeighmentAsync(_session.ClientId, _session.SiteId, vehicle, cancellationToken).ConfigureAwait(false))
@@ -131,6 +135,30 @@ public sealed class WeighmentService
         Record(AuditAction.WeighmentCancelled, transaction, previous, command.Reason, now);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return WeighmentSummary.From(transaction);
+    }
+
+    private async Task EnsureMastersUsableAsync(StartWeighmentCommand command, CancellationToken cancellationToken)
+    {
+        var material = await _masters.FindMaterialAsync(_session.ClientId, command.MaterialId, cancellationToken).ConfigureAwait(false);
+        if (material is null || !material.IsAvailableAt(_session.SiteId))
+        {
+            throw new DomainException("weighment.material_unavailable", "The selected material is not available at this site.");
+        }
+
+        if (command.PartyId is { } partyId)
+        {
+            var party = await _masters.FindPartyAsync(_session.ClientId, partyId, cancellationToken).ConfigureAwait(false);
+            if (party is null || !party.IsAvailableAt(_session.SiteId))
+            {
+                throw new DomainException("weighment.party_unavailable", "The selected supplier/customer is not available at this site.");
+            }
+
+            if (!party.CanBeUsedFor(command.Direction))
+            {
+                var needed = command.Direction == WeighmentDirection.Inward ? "a supplier" : "a customer";
+                throw new DomainException("weighment.party_role", $"{party.Name} is not registered as {needed}.");
+            }
+        }
     }
 
     private async Task<WeighmentTransaction> LoadAsync(Guid id, int expectedRevision, CancellationToken cancellationToken)

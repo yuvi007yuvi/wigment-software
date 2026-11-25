@@ -5,6 +5,7 @@ using MRF.Weighment.Application.Errors;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Common;
+using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Slips;
 using MRF.Weighment.Domain.Tenancy;
@@ -24,6 +25,7 @@ public sealed class LocalRepositories :
     IWeighmentRepository,
     ISlipCounterRepository,
     IConfigurationRepository,
+    IMasterRepository,
     IInstallationIdentityStore,
     IAuditLog,
     ISyncOutbox,
@@ -93,6 +95,29 @@ public sealed class LocalRepositories :
             cancellationToken);
 
     public void Add(WeighmentTransaction transaction) => _db.WeighmentTransactions.Add(transaction);
+
+    // Masters
+    public Task<Material?> FindMaterialAsync(Guid clientId, Guid materialId, CancellationToken cancellationToken) =>
+        _db.Materials.FirstOrDefaultAsync(m => m.Id == materialId && m.ClientId == clientId, cancellationToken);
+
+    public async Task<IReadOnlyList<Material>> ListMaterialsAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Materials.Where(m => m.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> MaterialCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        _db.Materials.AnyAsync(m => m.ClientId == clientId && m.Code == code, cancellationToken);
+
+    public void Add(Material material) => _db.Materials.Add(material);
+
+    public Task<Party?> FindPartyAsync(Guid clientId, Guid partyId, CancellationToken cancellationToken) =>
+        _db.Parties.FirstOrDefaultAsync(p => p.Id == partyId && p.ClientId == clientId, cancellationToken);
+
+    public async Task<IReadOnlyList<Party>> ListPartiesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Parties.Where(p => p.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> PartyCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        _db.Parties.AnyAsync(p => p.ClientId == clientId && p.Code == code, cancellationToken);
+
+    public void Add(Party party) => _db.Parties.Add(party);
 
     // Slip counters
     public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)

@@ -4,6 +4,7 @@ using MRF.Weighment.Application.Weighing;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Common;
 using MRF.Weighment.Domain.Configuration;
+using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Slips;
 using MRF.Weighment.Domain.Weighing;
@@ -20,6 +21,7 @@ public class WeighmentServiceTests
 
     private WeighmentService CreateService() => new(
         _session,
+        _store,
         _store,
         new FakeSlipNumberAllocator(
             new SlipNumberFormat("{PREFIX}/{YYYY}/{INST}/{SEQ:5}", SequenceResetPolicy.Yearly),
@@ -219,5 +221,50 @@ public class WeighmentServiceTests
         Assert.Equal(_session.ClientId, item.ClientId);
         Assert.Equal(WeighmentService.EntityType, item.EntityType);
         Assert.Equal(SyncOperation.Upsert, item.Operation);
+    }
+
+    [Fact]
+    public async Task Unknown_inactive_or_other_site_material_is_rejected()
+    {
+        _store.AnyMaterialExists = false;
+        var service = CreateService();
+
+        Assert.Equal("weighment.material_unavailable", (await Assert.ThrowsAsync<DomainException>(() => service.StartAsync(Start(10_000m)))).Code);
+
+        var inactive = Material.Create(Guid.CreateVersion7(), _session.ClientId, "M1", "Paper", null, null, DateTimeOffset.UnixEpoch);
+        inactive.SetActive(false, DateTimeOffset.UnixEpoch);
+        var otherSite = Material.Create(Guid.CreateVersion7(), _session.ClientId, "M2", "Glass", null, [Guid.CreateVersion7()], DateTimeOffset.UnixEpoch);
+        _store.Materials.AddRange([inactive, otherSite]);
+
+        foreach (var material in new[] { inactive, otherSite })
+        {
+            var command = Start(10_000m) with { MaterialId = material.Id };
+            Assert.Equal("weighment.material_unavailable", (await Assert.ThrowsAsync<DomainException>(() => service.StartAsync(command))).Code);
+        }
+
+        Assert.Empty(_store.Transactions);
+    }
+
+    [Theory]
+    [InlineData(PartyRoles.Customer, WeighmentDirection.Inward, false)]
+    [InlineData(PartyRoles.Supplier, WeighmentDirection.Inward, true)]
+    [InlineData(PartyRoles.Supplier, WeighmentDirection.Outward, false)]
+    [InlineData(PartyRoles.Both, WeighmentDirection.Outward, true)]
+    public async Task Party_role_must_match_direction(PartyRoles roles, WeighmentDirection direction, bool allowed)
+    {
+        var party = Party.Create(Guid.CreateVersion7(), _session.ClientId, "P1", "Acme Recyclers", roles, null, null, null, null, DateTimeOffset.UnixEpoch);
+        _store.Parties.Add(party);
+        var command = Start(10_000m) with { Direction = direction, PartyId = party.Id };
+
+        if (allowed)
+        {
+            await CreateService().StartAsync(command);
+            Assert.Single(_store.Transactions);
+        }
+        else
+        {
+            var ex = await Assert.ThrowsAsync<DomainException>(() => CreateService().StartAsync(command));
+            Assert.Equal("weighment.party_role", ex.Code);
+        }
     }
 }

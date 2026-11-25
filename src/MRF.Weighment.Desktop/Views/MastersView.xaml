@@ -1,0 +1,84 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.MastersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+      <TextBlock Foreground="#1B5E20" FontWeight="SemiBold" Text="{Binding LastResult}" />
+    </StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Materials -->
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" Text="Materials" />
+        <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,8,0,0">
+          <StackPanel>
+            <TextBlock Style="{StaticResource FieldLabel}" Margin="0" Text="Code" />
+            <TextBox AutomationProperties.Name="Material code" Text="{Binding MaterialCode, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Name" />
+            <TextBox AutomationProperties.Name="Material name" Text="{Binding MaterialName, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Category (optional)" />
+            <TextBox AutomationProperties.Name="Material category" Text="{Binding MaterialCategory, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <Button Content="New material" Command="{Binding NewMaterialCommand}" Margin="0,0,8,0" />
+              <Button Content="Save material" Command="{Binding SaveMaterialCommand}" Margin="0,0,8,0" />
+              <Button Content="Activate/deactivate material" Command="{Binding ToggleMaterialActiveCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <DataGrid AutomationProperties.Name="Materials" ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial}"
+                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Code" Binding="{Binding Code}" />
+            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+            <DataGridTextColumn Header="Category" Binding="{Binding Category}" />
+            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+
+      <!-- Suppliers / customers -->
+      <DockPanel Grid.Column="2">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" Text="Suppliers and customers" />
+        <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,8,0,0">
+          <StackPanel>
+            <TextBlock Style="{StaticResource FieldLabel}" Margin="0" Text="Code" />
+            <TextBox AutomationProperties.Name="Party code" Text="{Binding PartyCode, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Name" />
+            <TextBox AutomationProperties.Name="Party name" Text="{Binding PartyName, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <CheckBox Content="Supplier (inward)" IsChecked="{Binding PartyIsSupplier}" Margin="0,0,16,0" />
+              <CheckBox Content="Customer (outward)" IsChecked="{Binding PartyIsCustomer}" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Phone" />
+            <TextBox AutomationProperties.Name="Party phone" Text="{Binding PartyPhone, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Address" />
+            <TextBox AutomationProperties.Name="Party address" Text="{Binding PartyAddress, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Tax / registration number (optional)" />
+            <TextBox AutomationProperties.Name="Party tax id" Text="{Binding PartyTaxId, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <Button Content="New party" Command="{Binding NewPartyCommand}" Margin="0,0,8,0" />
+              <Button Content="Save party" Command="{Binding SavePartyCommand}" Margin="0,0,8,0" />
+              <Button Content="Activate/deactivate party" Command="{Binding TogglePartyActiveCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <DataGrid AutomationProperties.Name="Parties" ItemsSource="{Binding Parties}" SelectedItem="{Binding SelectedParty}"
+                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Code" Binding="{Binding Code}" />
+            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+            <DataGridTextColumn Header="Type" Binding="{Binding Roles}" />
+            <DataGridTextColumn Header="Phone" Binding="{Binding Phone}" />
+            <DataGridCheckBoxColumn Header="Active" Binding="{Binding IsActive}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Domain.Auditing;
+using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Slips;
 using MRF.Weighment.Domain.Tenancy;
@@ -37,6 +38,10 @@ public sealed class WeighmentDbContext : DbContext
     public DbSet<User> Users => Set<User>();
 
     public DbSet<WeighmentTransaction> WeighmentTransactions => Set<WeighmentTransaction>();
+
+    public DbSet<Material> Materials => Set<Material>();
+
+    public DbSet<Party> Parties => Set<Party>();
 
     public DbSet<SlipCounter> SlipCounters => Set<SlipCounter>();
 
@@ -83,6 +88,7 @@ public sealed class WeighmentDbContext : DbContext
         ConfigureSite(modelBuilder);
         ConfigureInstallation(modelBuilder);
         ConfigureUser(modelBuilder);
+        ConfigureMasters(modelBuilder);
         ConfigureWeighment(modelBuilder);
         ConfigureSupportTables(modelBuilder);
         ApplySnakeCaseNames(modelBuilder);
@@ -156,16 +162,47 @@ public sealed class WeighmentDbContext : DbContext
         b.HasIndex(u => new { u.ClientId, u.Username }).IsUnique();
         b.HasOne<Client>().WithMany().HasForeignKey(u => u.ClientId).OnDelete(DeleteBehavior.Restrict);
         b.Property(u => u.SiteIds)
-            .HasConversion(
-                new ValueConverter<IReadOnlyList<Guid>, string>(
-                    ids => string.Join(',', ids),
-                    text => ParseGuids(text)),
-                new ValueComparer<IReadOnlyList<Guid>>(
-                    (a, c) => a!.SequenceEqual(c!),
-                    v => v.Aggregate(0, (h, g) => HashCode.Combine(h, g)),
-                    v => v.ToArray()))
+            .HasConversion(GuidListConverter, GuidListComparer)
             .HasColumnName("site_ids")
             .IsRequired();
+    }
+
+    /// <summary>Site restriction lists are stored as comma-separated UUIDs (empty = all sites).</summary>
+    private static readonly ValueConverter<IReadOnlyList<Guid>, string> GuidListConverter = new(
+        ids => string.Join(',', ids),
+        text => ParseGuids(text));
+
+    private static readonly ValueComparer<IReadOnlyList<Guid>> GuidListComparer = new(
+        (a, c) => a!.SequenceEqual(c!),
+        v => v.Aggregate(0, (h, g) => HashCode.Combine(h, g)),
+        v => v.ToArray());
+
+    private static void ConfigureMasters(ModelBuilder modelBuilder)
+    {
+        var material = modelBuilder.Entity<Material>();
+        material.ToTable("materials");
+        material.HasKey(m => m.Id);
+        material.Property(m => m.Code).HasMaxLength(MasterRecord.CodeMaxLength).IsRequired();
+        material.Property(m => m.Name).HasMaxLength(200).IsRequired();
+        material.Property(m => m.Category).HasMaxLength(100);
+        material.Property(m => m.Revision).IsConcurrencyToken();
+        material.Property(m => m.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        material.HasIndex(m => new { m.ClientId, m.Code }).IsUnique();
+        material.HasOne<Client>().WithMany().HasForeignKey(m => m.ClientId).OnDelete(DeleteBehavior.Restrict);
+
+        var party = modelBuilder.Entity<Party>();
+        party.ToTable("parties");
+        party.HasKey(p => p.Id);
+        party.Property(p => p.Code).HasMaxLength(MasterRecord.CodeMaxLength).IsRequired();
+        party.Property(p => p.Name).HasMaxLength(200).IsRequired();
+        party.Property(p => p.Roles).HasConversion<string>().HasMaxLength(32);
+        party.Property(p => p.Phone).HasMaxLength(40);
+        party.Property(p => p.Address).HasMaxLength(500);
+        party.Property(p => p.TaxId).HasMaxLength(50);
+        party.Property(p => p.Revision).IsConcurrencyToken();
+        party.Property(p => p.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        party.HasIndex(p => new { p.ClientId, p.Code }).IsUnique();
+        party.HasOne<Client>().WithMany().HasForeignKey(p => p.ClientId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureWeighment(ModelBuilder modelBuilder)
@@ -195,6 +232,8 @@ public sealed class WeighmentDbContext : DbContext
         b.HasIndex(t => new { t.ClientId, t.SiteId, t.Status, t.VehicleNumber });
         b.HasIndex(t => new { t.ClientId, t.SiteId, t.CreatedAtUtc });
         b.HasOne<Site>().WithMany().HasForeignKey(t => t.SiteId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Material>().WithMany().HasForeignKey(t => t.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Party>().WithMany().HasForeignKey(t => t.PartyId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureSupportTables(ModelBuilder modelBuilder)

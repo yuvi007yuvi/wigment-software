@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using MRF.Weighment.Application;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Security;
+using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Desktop.ViewModels;
 using MRF.Weighment.Desktop.Views;
 using MRF.Weighment.LocalDatabase;
@@ -61,6 +62,10 @@ public partial class App : System.Windows.Application
                 services.AddTransient<LoginWindow>();
                 services.AddTransient<ChangePasswordViewModel>();
                 services.AddTransient<ChangePasswordWindow>();
+                services.AddSingleton<SiteContextLoader>();
+                services.AddSingleton<WeighmentViewModel>();
+                services.AddSingleton<TransactionsViewModel>();
+                services.AddSingleton<MastersViewModel>();
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<MainWindow>();
             })
@@ -90,11 +95,13 @@ public partial class App : System.Windows.Application
 
         var main = _host.Services.GetRequiredService<MainWindow>();
         var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
-        mainViewModel.SignedOut += (_, _) =>
+        mainViewModel.SignedOut += async (_, _) =>
         {
             main.Hide();
             if (SignIn())
             {
+                // A different user may have different permissions: reload every screen.
+                await mainViewModel.LoadAsync().ConfigureAwait(true);
                 main.Show();
             }
             else
@@ -104,7 +111,7 @@ public partial class App : System.Windows.Application
         };
         main.Closed += (_, _) => Shutdown();
         MainWindow = main;
-        await mainViewModel.LoadSiteAsync().ConfigureAwait(true);
+        await mainViewModel.LoadAsync().ConfigureAwait(true);
         main.Show();
     }
 
@@ -125,7 +132,14 @@ public partial class App : System.Windows.Application
         try
         {
             await using var scope = _host!.Services.CreateAsyncScope();
-            await LocalDatabaseSetup.InitializeAsync(scope.ServiceProvider.GetRequiredService<WeighmentDbContext>()).ConfigureAwait(true);
+            var backup = await LocalDatabaseSetup.InitializeAsync(
+                scope.ServiceProvider.GetRequiredService<WeighmentDbContext>(),
+                Path.Combine(DataDirectory, "backups")).ConfigureAwait(true);
+            if (backup is not null)
+            {
+                Log.Information("Database upgraded; pre-upgrade backup saved to {BackupPath}", backup);
+            }
+
             var provisioned = await scope.ServiceProvider.GetRequiredService<InstallationProvisioningService>().LoadExistingAsync().ConfigureAwait(true);
             Log.Information("Local database ready at {DatabasePath}. Provisioned: {Provisioned}", DatabasePath, provisioned);
             return true;

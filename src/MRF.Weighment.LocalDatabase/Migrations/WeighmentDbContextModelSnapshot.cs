@@ -128,6 +128,142 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                     b.ToTable("audit_entries", (string)null);
                 });
 
+            modelBuilder.Entity("MRF.Weighment.Domain.Masters.Material", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("category");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("code");
+
+                    b.Property<long>("CreatedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SiteIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("site_ids");
+
+                    b.Property<long>("UpdatedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_materials");
+
+                    b.HasIndex("ClientId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_materials_client_id_code");
+
+                    b.ToTable("materials", (string)null);
+                });
+
+            modelBuilder.Entity("MRF.Weighment.Domain.Masters.Party", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("address");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("code");
+
+                    b.Property<long>("CreatedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("phone");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Roles")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("roles");
+
+                    b.Property<string>("SiteIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("site_ids");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tax_id");
+
+                    b.Property<long>("UpdatedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_parties");
+
+                    b.HasIndex("ClientId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_parties_client_id_code");
+
+                    b.ToTable("parties", (string)null);
+                });
+
             modelBuilder.Entity("MRF.Weighment.Domain.Security.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -516,6 +652,12 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                     b.HasKey("Id")
                         .HasName("pk_weighment_transactions");
 
+                    b.HasIndex("MaterialId")
+                        .HasDatabaseName("ix_weighment_transactions_material_id");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_weighment_transactions_party_id");
+
                     b.HasIndex("SiteId")
                         .HasDatabaseName("ix_weighment_transactions_site_id");
 
@@ -587,6 +729,26 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         {
                             t.HasCheckConstraint("ck_local_installation_singleton", "id = 1");
                         });
+                });
+
+            modelBuilder.Entity("MRF.Weighment.Domain.Masters.Material", b =>
+                {
+                    b.HasOne("MRF.Weighment.Domain.Tenancy.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_clients_client_id");
+                });
+
+            modelBuilder.Entity("MRF.Weighment.Domain.Masters.Party", b =>
+                {
+                    b.HasOne("MRF.Weighment.Domain.Tenancy.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_parties_clients_client_id");
                 });
 
             modelBuilder.Entity("MRF.Weighment.Domain.Security.User", b =>
@@ -783,6 +945,19 @@ namespace MRF.Weighment.LocalDatabase.Migrations
 
             modelBuilder.Entity("MRF.Weighment.Domain.Weighing.WeighmentTransaction", b =>
                 {
+                    b.HasOne("MRF.Weighment.Domain.Masters.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_weighment_transactions_materials_material_id");
+
+                    b.HasOne("MRF.Weighment.Domain.Masters.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_weighment_transactions_parties_party_id");
+
                     b.HasOne("MRF.Weighment.Domain.Tenancy.Site", null)
                         .WithMany()
                         .HasForeignKey("SiteId")

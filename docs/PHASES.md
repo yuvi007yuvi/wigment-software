@@ -7,8 +7,8 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 1 | Core application and architecture | **Done** (2026-11-25) |
 | 2 | Client and site management | **Done** (2026-11-25) |
 | 3 | Local database (EF Core + SQLite) and user management | **Done** (2026-11-25) |
-| 4 | Weighment operations (UI + persistence) | Next. Needs materials and supplier/customer masters |
-| 5 | Hardware integration | Pending. **Needs indicator brand/model/protocol specs** |
+| 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
+| 5 | Hardware integration | Next. **Needs indicator brand/model/protocol specs** for the production protocol |
 | 6 | Slip generation and printing | Pending |
 | 7 | Cloud integration and synchronization (Supabase) | Pending. Needs a Supabase project |
 | 8 | Reports and analytics | Pending |
@@ -102,3 +102,47 @@ Not covered yet:
 - User-management screens. The services exist and are tested; the screens come with the admin UI.
 - Encrypted storage of cloud credentials (Windows DPAPI). This is Phase 7, since no cloud credentials exist yet.
 - Permissions on the data folder (`%ProgramData%\MRF.Weighment`). The installer sets these in Phase 10.
+
+## Phase 4: verification record (2026-11-25)
+
+- `dotnet build` succeeded with 0 warnings and 0 errors.
+- `dotnet test` ran 164 tests: 164 passed, 0 failed. That is 15 new tests.
+  - **Upgrade test:** a **file** database at the Phase 3 schema, already holding a provisioned client, is upgraded. The test checks that a pre-upgrade backup was taken and can be read, that the data survived, that the triggers are present, and that sign-in still works.
+  - **Trigger regression test:** it fails if any migration leaves the database without its protective triggers.
+- **Desktop UI smoke test**, run through Windows UI Automation against a scratch data folder:
+  1. Setup and sign-in. The Weighment, Transactions and Masters tabs appear for a Client Admin.
+  2. **Masters:** created material `PET` and supplier `W12`.
+  3. **Weighment:** entered vehicle `mh 12 ab 1234` with the material, supplier and driver, and captured a first weight of 24560. Slip `S1/2026/A1/00001` was issued, and the vehicle was normalized to `MH12AB1234`.
+  4. A second weight of 30000 (above the gross) was **refused** with the gross/tare error.
+  5. A second weight of 9870 completed it: gross 24560 kg, tare 9870 kg, **net 14690 kg**. The open list emptied.
+  6. **Transactions:** showed "1 weighments · 1 completed · total net 14690 kg".
+  7. The app closed cleanly, and its log had no warnings or errors.
+
+Delivered:
+- **Master data domain:** `Material` and `Party` (supplier, customer or both), per client.
+  - Each can be available at all sites or only at listed sites. They are never deleted, only deactivated.
+  - Codes are unique per client.
+- **`MasterDataService`:** create, update and activate/deactivate masters (Manage Masters permission). Lists of what is usable at the current site are open to any signed-in user.
+- **Weighment validation against masters:** the material must exist, be active and be available at the site. A party must be available, and must be a supplier for inward or a customer for outward weighments.
+- **`WeighmentQueryService`:** open weighments are shared by everyone who can weigh, because the second weight is often captured on a different shift. History is limited to the user's own weighments unless they can view the whole site. Other users' completed records come back as NotFound.
+- **Storage:**
+  - `materials` and `parties` tables, plus foreign keys from weighments.
+  - The `AddMasters` and `RestoreWeighmentTriggers` migrations.
+  - A list query joining material, party and user names. Vehicle search is a parameterised `LIKE`, and a SQL-injection test covers it.
+- **Pre-migration backup:** when an existing database is about to be upgraded, a consistent copy is written to `<data>\backups\pre-migration-<last-applied>-<utc>.db` with `VACUUM INTO` before migrating.
+- **Desktop:**
+  - A tabbed main window: Weighment (first/second weight, cancel with reason), Transactions (date/status/vehicle filters with a net total), and Masters (materials, suppliers/customers).
+  - Tabs follow the user's permissions.
+  - Weights use the site's unit (kg/MT) and decimals, and times use the site's time zone and date format.
+  - Screens reload after every sign-in, since a different user may have different permissions.
+
+Problems found and fixed during this phase:
+- **Lost trigger:** on SQLite, adding a foreign key rebuilds the table, and EF runs that rebuild at the *end* of the migration. That silently dropped the no-delete trigger on `weighment_transactions`, including when the trigger SQL sat in the same migration. The new trigger test caught it. The trigger is now restored by a separate follow-up migration.
+- **Half-applied upgrades:** EF warned that the table rebuild toggles `PRAGMA foreign_keys` outside the migration transaction, so a crash during an upgrade could leave a half-migrated database. This is now covered by the automatic pre-migration backup, and the warning is logged at Information level.
+
+Not covered yet:
+- **Automatic weight capture** from the indicator (Phase 5). The screen currently takes manual entry only. If a site disables manual entry, the weighment screen shows a notice.
+- **Corrections workflow:** a weighment cannot be edited after the fact. It can only be cancelled with a reason. The correction request and supervisor approval flow belongs with audit and transaction control (Phase 9), and the permissions for it already exist.
+- **UI for per-site master restrictions and vehicle masters.** The service already supports site restrictions.
+- **Slips:** printing and the slip itself come in Phase 6.
+- **Message formatting:** the gross < tare error shows weights in the domain's fixed format (`24560.000 kg`), not the site's display format.

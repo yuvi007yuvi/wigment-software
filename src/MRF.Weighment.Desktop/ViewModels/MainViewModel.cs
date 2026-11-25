@@ -2,8 +2,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Security;
+using MRF.Weighment.Desktop.Services;
+using MRF.Weighment.Domain.Security;
 
 namespace MRF.Weighment.Desktop.ViewModels;
 
@@ -11,32 +12,82 @@ namespace MRF.Weighment.Desktop.ViewModels;
 public sealed partial class MainViewModel : ViewModelBase
 {
     private readonly SessionState _session;
+    private readonly SiteContextLoader _siteLoader;
 
-    public MainViewModel(IOptions<ApplicationOptions> options, SessionState session, IServiceScopeFactory scopes)
+    public MainViewModel(
+        IOptions<ApplicationOptions> options,
+        SessionState session,
+        SiteContextLoader siteLoader,
+        WeighmentViewModel weighment,
+        TransactionsViewModel transactions,
+        MastersViewModel masters,
+        IServiceScopeFactory scopes)
         : base(scopes)
     {
         ArgumentNullException.ThrowIfNull(options);
         Title = options.Value.DisplayName;
         _session = session;
-        _session.Changed += (_, _) => Refresh();
-        Refresh();
+        _siteLoader = siteLoader;
+        Weighment = weighment;
+        Transactions = transactions;
+        Masters = masters;
+        Masters.MastersChanged += async (_, _) => await ReloadWeighmentAsync().ConfigureAwait(true);
+        _session.Changed += (_, _) => RefreshUser();
+        RefreshUser();
     }
 
     public event EventHandler? SignedOut;
 
     public string Title { get; }
 
-    [ObservableProperty]
-    private string _userStatus = string.Empty;
+    public WeighmentViewModel Weighment { get; }
 
-    [ObservableProperty]
-    private string _registrationStatus = string.Empty;
+    public TransactionsViewModel Transactions { get; }
 
-    [ObservableProperty]
-    private string _syncStatus = "Cloud sync: not configured";
+    public MastersViewModel Masters { get; }
 
-    [ObservableProperty]
-    private string _backupStatus = "Last backup: never";
+    [ObservableProperty] private string _userStatus = string.Empty;
+    [ObservableProperty] private string _registrationStatus = string.Empty;
+    [ObservableProperty] private string _syncStatus = "Cloud sync: not configured";
+    [ObservableProperty] private string _backupStatus = "Last backup: never";
+    [ObservableProperty] private bool _canWeigh;
+    [ObservableProperty] private bool _canViewTransactions;
+    [ObservableProperty] private bool _canManageMasters;
+
+    private SiteContext? _site;
+
+    /// <summary>Loads site settings and every screen for the signed-in user. Call after each sign-in.</summary>
+    public async Task LoadAsync()
+    {
+        ErrorMessage = null;
+        try
+        {
+            _site = await _siteLoader.LoadAsync().ConfigureAwait(true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+
+        RegistrationStatus = $"Site: {_site.Site.Code} – {_site.Site.Name}";
+        RefreshUser();
+
+        if (CanWeigh)
+        {
+            await Weighment.LoadAsync(_site).ConfigureAwait(true);
+        }
+
+        if (CanViewTransactions)
+        {
+            await Transactions.LoadAsync(_site).ConfigureAwait(true);
+        }
+
+        if (CanManageMasters)
+        {
+            await Masters.LoadAsync().ConfigureAwait(true);
+        }
+    }
 
     [RelayCommand]
     private async Task SignOutAsync()
@@ -47,23 +98,22 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    public async Task LoadSiteAsync()
+    private async Task ReloadWeighmentAsync()
     {
-        if (!_session.IsProvisioned)
+        if (_site is not null && CanWeigh)
         {
-            return;
+            await Weighment.LoadAsync(_site).ConfigureAwait(true);
         }
-
-        await RunAsync<ISiteRepository>(async sites =>
-        {
-            var site = await sites.FindAsync(_session.ClientId, _session.SiteId, default).ConfigureAwait(true);
-            RegistrationStatus = site is null ? "Site: unknown" : $"Site: {site.Code} – {site.Name}";
-        }).ConfigureAwait(true);
     }
 
-    private void Refresh()
+    private void RefreshUser()
     {
-        UserStatus = _session.IsSignedIn ? $"{_session.User.DisplayName} ({_session.User.Role})" : "Not signed in";
+        var signedIn = _session.IsSignedIn;
+        UserStatus = signedIn ? $"{_session.User.DisplayName} ({_session.User.Role})" : "Not signed in";
+        var permissions = signedIn ? _session.Permissions : new HashSet<Permission>();
+        CanWeigh = permissions.Contains(Permission.CreateWeighment);
+        CanViewTransactions = permissions.Contains(Permission.ViewOwnTransactions) || permissions.Contains(Permission.ViewSiteTransactions);
+        CanManageMasters = permissions.Contains(Permission.ManageMasters);
         if (!_session.IsProvisioned)
         {
             RegistrationStatus = "Installation not set up";

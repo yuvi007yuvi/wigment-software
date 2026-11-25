@@ -3,6 +3,7 @@ using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Configuration;
+using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.Domain.Slips;
 using MRF.Weighment.Domain.Weighing;
@@ -43,8 +44,38 @@ public sealed class FakeSession : ISessionContext
 /// In-memory store that mimics a real unit of work: changes are staged and only become
 /// visible on <see cref="SaveChangesAsync"/>, so tests can assert nothing leaks on failure.
 /// </summary>
-public sealed class InMemoryStore : IWeighmentRepository, IAuditLog, ISyncOutbox, IUnitOfWork
+public sealed class InMemoryStore : IWeighmentRepository, IMasterRepository, IAuditLog, ISyncOutbox, IUnitOfWork
 {
+    public List<Material> Materials { get; } = [];
+
+    public List<Party> Parties { get; } = [];
+
+    /// <summary>When true, any unknown material id resolves to an active, all-sites material.</summary>
+    public bool AnyMaterialExists { get; set; } = true;
+
+    public Task<Material?> FindMaterialAsync(Guid clientId, Guid materialId, CancellationToken cancellationToken) =>
+        Task.FromResult(Materials.SingleOrDefault(m => m.Id == materialId && m.ClientId == clientId)
+            ?? (AnyMaterialExists ? Material.Create(materialId, clientId, "M", "Material", null, null, DateTimeOffset.UnixEpoch) : null));
+
+    public Task<IReadOnlyList<Material>> ListMaterialsAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Material>>(Materials.Where(m => m.ClientId == clientId).ToList());
+
+    public Task<bool> MaterialCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        Task.FromResult(Materials.Any(m => m.ClientId == clientId && m.Code == code));
+
+    public void Add(Material material) => Materials.Add(material);
+
+    public Task<Party?> FindPartyAsync(Guid clientId, Guid partyId, CancellationToken cancellationToken) =>
+        Task.FromResult(Parties.SingleOrDefault(p => p.Id == partyId && p.ClientId == clientId));
+
+    public Task<IReadOnlyList<Party>> ListPartiesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Party>>(Parties.Where(p => p.ClientId == clientId).ToList());
+
+    public Task<bool> PartyCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        Task.FromResult(Parties.Any(p => p.ClientId == clientId && p.Code == code));
+
+    public void Add(Party party) => Parties.Add(party);
+
     private readonly List<WeighmentTransaction> _pendingTransactions = [];
     private readonly List<AuditEntry> _pendingAudit = [];
     private readonly List<SyncOutboxItem> _pendingOutbox = [];
