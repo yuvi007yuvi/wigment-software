@@ -1,159 +1,381 @@
 <UserControl x:Class="MRF.Weighment.Desktop.Views.WeighmentView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Margin="12">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="360" />
-      <ColumnDefinition Width="16" />
-      <ColumnDefinition Width="*" />
-    </Grid.ColumnDefinitions>
+  <UserControl.Resources>
+    <Style x:Key="Lamp" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="10,0,0,0" />
+      <Setter Property="Foreground" Value="{StaticResource Slate400}" />
+    </Style>
+    <Style x:Key="InfoKey" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Slate600}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style x:Key="InfoValue" TargetType="TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Slate900}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
+  </UserControl.Resources>
 
-    <!-- New weighment -->
-    <Border BorderBrush="#DDD" BorderThickness="1" Padding="14">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <!-- Live indicator -->
-          <Border DataContext="{Binding Live}" Background="#111" CornerRadius="4" Padding="12,8" Margin="0,0,0,12">
+  <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ============ Left: Weighment entry ============ -->
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+          <StackPanel>
+            <DockPanel>
+              <Border DockPanel.Dock="Right" Background="{StaticResource Green50}" BorderBrush="{StaticResource Green200}" BorderThickness="1" CornerRadius="10" Padding="8,2">
+                <TextBlock AutomationProperties.AutomationId="MethodLabel" Text="{Binding MethodLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Green800}" />
+              </Border>
+              <TextBlock Style="{StaticResource CardTitle}" Text="Weighment Entry" />
+            </DockPanel>
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <StackPanel Grid.Row="0" Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="DIRECTION" />
+                <ComboBox AutomationProperties.Name="Direction" ItemsSource="{Binding Directions}" SelectedItem="{Binding Direction}" />
+              </StackPanel>
+              <StackPanel Grid.Row="0" Grid.Column="2" Visibility="{Binding CanChooseSequence, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="SEQUENCE" />
+                <ComboBox AutomationProperties.Name="Sequence" ItemsSource="{Binding Sequences}" SelectedItem="{Binding Sequence}" />
+              </StackPanel>
+
+              <StackPanel Grid.Row="1" Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE TYPE" />
+                <ComboBox AutomationProperties.Name="Vehicle type" ItemsSource="{Binding VehicleTypes}" SelectedItem="{Binding VehicleTypeFilter}" />
+
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE (TYPE TO SEARCH)" />
+                <ComboBox AutomationProperties.Name="Vehicle" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
+                          IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
+              </StackPanel>
+
+              <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="OR UNREGISTERED VEHICLE NUMBER" />
+                <TextBox AutomationProperties.Name="Vehicle number" Text="{Binding VehicleNumber, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
+              </StackPanel>
+
+              <StackPanel Grid.Row="3" Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="DRIVER NAME" />
+                <TextBox AutomationProperties.Name="Driver name" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
+              </StackPanel>
+              <StackPanel Grid.Row="3" Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="MATERIAL" />
+                <ComboBox AutomationProperties.Name="Material" ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial}" />
+              </StackPanel>
+
+              <StackPanel Grid.Row="4" Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="SOURCE" />
+                <ComboBox AutomationProperties.Name="Source" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" />
+              </StackPanel>
+              <StackPanel Grid.Row="4" Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="DESTINATION" />
+                <ComboBox AutomationProperties.Name="Destination" ItemsSource="{Binding Destinations}" SelectedItem="{Binding SelectedDestination}" />
+              </StackPanel>
+
+              <StackPanel Grid.Row="5" Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PartyLabel}" />
+                <ComboBox AutomationProperties.Name="Party" ItemsSource="{Binding Parties}" SelectedItem="{Binding SelectedParty}" />
+              </StackPanel>
+              <StackPanel Grid.Row="5" Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="REMARKS" />
+                <TextBox AutomationProperties.Name="Remarks" Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" />
+              </StackPanel>
+
+              <!-- Manual / override weights -->
+              <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3">
+                <Border Margin="0,12,0,0" Padding="10" Background="{StaticResource Slate50}" BorderBrush="{StaticResource Slate200}" BorderThickness="1" CornerRadius="6"
+                        Visibility="{Binding ManualMode, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <StackPanel Visibility="{Binding IsSinglePass, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
+                        <Run Text="MANUAL GROSS WEIGHT (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
+                      </TextBlock>
+                      <TextBox AutomationProperties.Name="Manual gross weight" Text="{Binding ManualGrossText, UpdateSourceTrigger=PropertyChanged}" FontSize="18" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
+                        <Run Text="MANUAL FIRST WEIGHT (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
+                      </TextBlock>
+                      <TextBox AutomationProperties.Name="First weight" Text="{Binding FirstWeightText, UpdateSourceTrigger=PropertyChanged}" FontSize="18" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+                <StackPanel Visibility="{Binding CanOverrideTare, Converter={StaticResource BoolToVisibility}}">
+                  <TextBlock Style="{StaticResource FieldLabel}">
+                    <Run Text="TARE OVERRIDE (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=") – LEAVE EMPTY TO USE THE VEHICLE'S STORED TARE" />
+                  </TextBlock>
+                  <TextBox AutomationProperties.Name="Tare override" Text="{Binding TareOverrideText, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- ============ Right: live weight, summary, actions ============ -->
+        <StackPanel Grid.Column="2">
+          <!-- Live weight indicator -->
+          <Border Style="{StaticResource Card}" DataContext="{Binding Live}" BorderThickness="2" CornerRadius="4" Padding="16,12">
             <StackPanel>
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding UnitLabel}" Foreground="#8BC34A" FontSize="20" VerticalAlignment="Bottom" Margin="6,0,0,6" />
-                <TextBlock AutomationProperties.AutomationId="LiveWeight" Text="{Binding WeightText}" FontFamily="Consolas" FontSize="44"
-                           HorizontalAlignment="Right">
+              <DockPanel Margin="0,0,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <TextBlock Text="● CONN">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Lamp}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Emerald500}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="● READ">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Lamp}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsReceiving}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Emerald500}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="● STAB">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Lamp}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsStable}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Emerald500}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="● DISC">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Lamp}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsDisconnected}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Red500}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="LIVE WEIGHT INDICATOR" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Slate700}" VerticalAlignment="Center" />
+                  <CheckBox Content="Manual" Margin="12,0,0,0" FontSize="11" AutomationProperties.Name="Manual entry"
+                            IsChecked="{Binding DataContext.ManualMode, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <CheckBox.Style>
+                      <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                              <Condition Binding="{Binding DataContext.ManualEntryAllowed, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
+                              <Condition Binding="{Binding DataContext.AutomaticCaptureAllowed, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                          </MultiDataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </CheckBox.Style>
+                  </CheckBox>
+                </StackPanel>
+              </DockPanel>
+              <Border Height="1" Background="#66052E16" Margin="0,0,0,8" />
+
+              <!-- Under-zero warning -->
+              <Border Background="{StaticResource Red50}" BorderBrush="{StaticResource Red200}" BorderThickness="1" CornerRadius="6" Padding="10"
+                      Visibility="{Binding IsNegative, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel HorizontalAlignment="Center">
+                  <TextBlock Text="⚠ SCALE UNDER-ZERO / NEGATIVE WEIGHT" FontWeight="Bold" Foreground="{StaticResource Red600}" HorizontalAlignment="Center" />
+                  <TextBlock Text="Please zero / re-tare the weighbridge indicator." FontSize="11" Foreground="{StaticResource Red500}" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                          Visibility="{Binding IsNegative, Converter={StaticResource InverseBoolToVisibility}}">
+                <TextBlock AutomationProperties.AutomationId="LiveWeight" Text="{Binding WeightText}" FontFamily="Consolas" FontSize="60" FontWeight="Bold">
                   <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                      <Setter Property="Foreground" Value="#FFB300" />
+                      <Setter Property="Foreground" Value="{StaticResource Green600}" />
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding IsStable}" Value="True">
-                          <Setter Property="Foreground" Value="#8BC34A" />
+                          <Setter Property="Foreground" Value="{StaticResource Emerald500}" />
+                          <Setter Property="Effect">
+                            <Setter.Value>
+                              <DropShadowEffect Color="#34D399" BlurRadius="14" ShadowDepth="0" Opacity="0.55" />
+                            </Setter.Value>
+                          </Setter>
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsReceiving}" Value="False">
-                          <Setter Property="Foreground" Value="#666" />
+                        <DataTrigger Binding="{Binding IsDisconnected}" Value="True">
+                          <Setter Property="Foreground" Value="{StaticResource Red500}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                          <Setter Property="Foreground" Value="{StaticResource Slate300}" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
                   </TextBlock.Style>
                 </TextBlock>
-              </DockPanel>
-              <TextBlock AutomationProperties.AutomationId="IndicatorStatus" Text="{Binding StatusText}" Foreground="#CCC" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding UnitLabel}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Slate600}" VerticalAlignment="Bottom" Margin="10,0,0,12" />
+              </StackPanel>
+              <TextBlock AutomationProperties.AutomationId="IndicatorStatus" Text="{Binding StatusText}" HorizontalAlignment="Center" FontSize="11" Foreground="{StaticResource Slate500}" />
+
+              <!-- Simulator control -->
+              <Border BorderBrush="{StaticResource Amber500}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,10,0,0"
+                      Visibility="{Binding IsSimulator, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                  <TextBlock FontWeight="SemiBold" FontSize="11" Text="SIMULATOR – NOT A REAL WEIGHBRIDGE" Foreground="{StaticResource Amber700}" />
+                  <DockPanel Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" Content="Empty" Command="{Binding SimulatorEmptyCommand}" Margin="6,0,0,0" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource AmberButton}" Content="Drive on" Command="{Binding ApplySimulatorTargetCommand}" Margin="6,0,0,0" />
+                    <TextBox AutomationProperties.Name="Simulator weight" Text="{Binding SimulatorTargetText, UpdateSourceTrigger=PropertyChanged}" />
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource ErrorText}" Text="{Binding SimulatorError}" />
+                </StackPanel>
+              </Border>
             </StackPanel>
           </Border>
 
-          <!-- Simulator control (simulator mode only) -->
-          <Border DataContext="{Binding Live}" BorderBrush="#FFB300" BorderThickness="1" Padding="8" Margin="0,0,0,12"
-                  Visibility="{Binding IsSimulator, Converter={StaticResource BoolToVisibility}}">
+          <!-- Vehicle info + weight summary -->
+          <Grid Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}" Padding="12">
+              <StackPanel>
+                <TextBlock Text="Vehicle Info" FontWeight="Bold" FontSize="12" Foreground="{StaticResource Slate700}" Margin="0,0,0,6" />
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Number:" /><TextBlock Style="{StaticResource InfoValue}" Text="{Binding InfoNumber}" /></DockPanel>
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Type:" /><TextBlock Style="{StaticResource InfoValue}" Text="{Binding InfoType}" /></DockPanel>
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Driver:" /><TextBlock Style="{StaticResource InfoValue}" Text="{Binding InfoDriver}" /></DockPanel>
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Tare:" /><TextBlock Style="{StaticResource InfoValue}" AutomationProperties.AutomationId="InfoTare" Text="{Binding InfoTare}" /></DockPanel>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="12">
+              <StackPanel>
+                <TextBlock Text="Weight Summary" FontWeight="Bold" FontSize="12" Foreground="{StaticResource Slate700}" Margin="0,0,0,6" />
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Gross:" /><TextBlock Style="{StaticResource InfoValue}" FontWeight="Bold" Text="{Binding SummaryGross}" /></DockPanel>
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" Text="Tare:" /><TextBlock Style="{StaticResource InfoValue}" FontWeight="Bold" Foreground="{StaticResource Red600}" Text="{Binding SummaryTare}" /></DockPanel>
+                <Border Height="1" Background="{StaticResource Slate200}" Margin="0,4" />
+                <DockPanel><TextBlock Style="{StaticResource InfoKey}" FontWeight="Bold" Foreground="{StaticResource Slate900}" Text="Net:" /><TextBlock Style="{StaticResource InfoValue}" AutomationProperties.AutomationId="SummaryNet" FontWeight="Black" FontSize="14" Foreground="{StaticResource Green600}" Text="{Binding SummaryNet}" /></DockPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Actions -->
+          <Border BorderBrush="{StaticResource Slate200}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="SIMULATOR – not a real weighbridge" Foreground="#8A6D00" />
-              <DockPanel Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Content="Empty" Command="{Binding SimulatorEmptyCommand}" Margin="6,0,0,0" MinWidth="60" />
-                <Button DockPanel.Dock="Right" Content="Drive on" Command="{Binding ApplySimulatorTargetCommand}" Margin="6,0,0,0" MinWidth="70" />
-                <TextBox AutomationProperties.Name="Simulator weight" Text="{Binding SimulatorTargetText, UpdateSourceTrigger=PropertyChanged}" />
-              </DockPanel>
-              <TextBlock Style="{StaticResource ErrorText}" Text="{Binding SimulatorError}" />
+              <!-- Single pass -->
+              <Grid Visibility="{Binding IsSinglePass, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Style="{StaticResource PrimaryButton}" Content="SAVE &amp; PRINT SLIP" MinHeight="42" FontSize="13" Command="{Binding SaveSinglePassCommand}" />
+                <Button Grid.Column="2" Content="Clear" Command="{Binding ClearFormCommand}" MinHeight="42" />
+              </Grid>
+              <!-- Two pass -->
+              <StackPanel Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+                <Button Style="{StaticResource AmberButton}" Content="STEP 1: CAPTURE FIRST WEIGHT FROM INDICATOR" MinHeight="42"
+                        Command="{Binding CaptureFirstFromIndicatorCommand}"
+                        Visibility="{Binding ManualMode, Converter={StaticResource InverseBoolToVisibility}}" />
+                <Button Style="{StaticResource AmberButton}" Content="STEP 1: SAVE FIRST WEIGHT" MinHeight="42"
+                        Command="{Binding CaptureFirstWeightCommand}"
+                        Visibility="{Binding ManualMode, Converter={StaticResource BoolToVisibility}}" />
+              </StackPanel>
+              <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+              <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
+              <Button Content="Print slip" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding PrintLastSlipCommand}"
+                      Visibility="{Binding HasLastCompleted, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
           </Border>
-
-          <TextBlock Style="{StaticResource SectionHeader}" Margin="0" Text="New weighment (first weight)" />
-
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Direction" />
-          <ComboBox AutomationProperties.Name="Direction" ItemsSource="{Binding Directions}" SelectedItem="{Binding Direction}" />
-
-          <StackPanel Visibility="{Binding CanChooseSequence, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Style="{StaticResource FieldLabel}" Text="Sequence (GrossFirst = loaded vehicle first)" />
-            <ComboBox AutomationProperties.Name="Sequence" ItemsSource="{Binding Sequences}" SelectedItem="{Binding Sequence}" />
-          </StackPanel>
-
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Vehicle number" />
-          <TextBox AutomationProperties.Name="Vehicle number" Text="{Binding VehicleNumber, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" FontSize="16" />
-
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Material" />
-          <ComboBox AutomationProperties.Name="Material" ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial}" />
-
-          <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PartyLabel}" />
-          <ComboBox AutomationProperties.Name="Party" ItemsSource="{Binding Parties}" SelectedItem="{Binding SelectedParty}" />
-
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Driver name" />
-          <TextBox AutomationProperties.Name="Driver name" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Driver mobile" />
-          <TextBox AutomationProperties.Name="Driver mobile" Text="{Binding DriverMobile, UpdateSourceTrigger=PropertyChanged}" />
-          <TextBlock Style="{StaticResource FieldLabel}" Text="Remarks" />
-          <TextBox AutomationProperties.Name="Remarks" Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" />
-
-          <TextBlock Style="{StaticResource FieldLabel}">
-            <Run Text="First weight (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
-          </TextBlock>
-          <TextBox AutomationProperties.Name="First weight" Text="{Binding FirstWeightText, UpdateSourceTrigger=PropertyChanged}"
-                   FontSize="22" IsEnabled="{Binding ManualEntryAllowed}" />
-          <TextBlock Foreground="#8A6D00" TextWrapping="Wrap" Margin="0,4,0,0"
-                     Text="Manual weight entry is not allowed here; capture from the indicator."
-                     Visibility="{Binding ManualEntryAllowed, Converter={StaticResource InverseBoolToVisibility}}" />
-
-          <Button Content="Capture first weight from indicator" Margin="0,14,0,0" HorizontalAlignment="Stretch" FontWeight="SemiBold"
-                  Command="{Binding CaptureFirstFromIndicatorCommand}"
-                  Visibility="{Binding AutomaticCaptureAllowed, Converter={StaticResource BoolToVisibility}}" />
-          <Button Content="Capture first weight" Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                  Command="{Binding CaptureFirstWeightCommand}"
-                  Visibility="{Binding ManualEntryAllowed, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
-      </ScrollViewer>
-    </Border>
+      </Grid>
 
-    <!-- Open weighments -->
-    <DockPanel Grid.Column="2">
-      <StackPanel DockPanel.Dock="Top">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" />
-          <TextBlock Style="{StaticResource SectionHeader}" Margin="0" Text="Open weighments (waiting for second weight)" />
-        </DockPanel>
-        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
-        <TextBlock Foreground="#1B5E20" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" Text="{Binding LastResult}" />
-        <Button Content="Print slip" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding PrintLastSlipCommand}"
-                Visibility="{Binding HasLastCompleted, Converter={StaticResource BoolToVisibility}}" />
-      </StackPanel>
-
-      <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="1" Padding="12" Margin="0,10,0,0"
-              IsEnabled="{Binding HasSelection}">
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="16" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <StackPanel>
-            <TextBlock>
-              <Run Text="Second weight (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=") for slip " />
-              <Run FontWeight="SemiBold" Text="{Binding SelectedOpen.SlipNumber, Mode=OneWay}" />
-            </TextBlock>
-            <TextBox AutomationProperties.Name="Second weight" Text="{Binding SecondWeightText, UpdateSourceTrigger=PropertyChanged}"
-                     FontSize="22" Margin="0,4,0,0" IsEnabled="{Binding ManualEntryAllowed}" />
-            <Button Content="Capture second weight from indicator" Margin="0,10,0,0" FontWeight="SemiBold"
-                    Command="{Binding CaptureSecondFromIndicatorCommand}"
-                    Visibility="{Binding AutomaticCaptureAllowed, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="Capture second weight" Margin="0,8,0,0" Command="{Binding CaptureSecondWeightCommand}"
-                    Visibility="{Binding ManualEntryAllowed, Converter={StaticResource BoolToVisibility}}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="Cancellation reason" />
-            <TextBox AutomationProperties.Name="Cancellation reason" Text="{Binding CancelReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,0" />
-            <Button Content="Cancel weighment" Margin="0,10,0,0" Command="{Binding CancelSelectedCommand}" />
-          </StackPanel>
-        </Grid>
+      <!-- ============ Two pass: open weighments ============ -->
+      <Border Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" />
+            <TextBlock Style="{StaticResource CardTitle}" Text="Open weighments – waiting for second weight" />
+          </DockPanel>
+          <DataGrid AutomationProperties.Name="Open weighments" ItemsSource="{Binding OpenWeighments}" SelectedItem="{Binding SelectedOpen}"
+                    AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" MaxHeight="260">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="SLIP" Binding="{Binding SlipNumber}" />
+              <DataGridTextColumn Header="VEHICLE" Binding="{Binding Vehicle}" />
+              <DataGridTextColumn Header="DIRECTION" Binding="{Binding Direction}" />
+              <DataGridTextColumn Header="MATERIAL" Binding="{Binding Material}" />
+              <DataGridTextColumn Header="SUPPLIER/CUSTOMER" Binding="{Binding Party}" />
+              <DataGridTextColumn Header="FIRST" Binding="{Binding FirstLabel}" />
+              <DataGridTextColumn Header="FIRST WEIGHT" Binding="{Binding FirstWeight}" />
+              <DataGridTextColumn Header="TIME IN" Binding="{Binding FirstTime}" />
+              <DataGridTextColumn Header="OPERATOR" Binding="{Binding Operator}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <Grid Margin="0,12,0,0" IsEnabled="{Binding HasSelection}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
+                <Run Text="SECOND WEIGHT FOR SLIP " /><Run FontWeight="Bold" Foreground="{StaticResource Slate900}" Text="{Binding SelectedOpen.SlipNumber, Mode=OneWay}" />
+              </TextBlock>
+              <TextBox AutomationProperties.Name="Second weight" Text="{Binding SecondWeightText, UpdateSourceTrigger=PropertyChanged}" FontSize="18"
+                       Visibility="{Binding ManualMode, Converter={StaticResource BoolToVisibility}}" />
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Style="{StaticResource NavyButton}" Content="STEP 2: SECOND WEIGHT FROM INDICATOR" Margin="0,0,8,0"
+                        Command="{Binding CaptureSecondFromIndicatorCommand}"
+                        Visibility="{Binding ManualMode, Converter={StaticResource InverseBoolToVisibility}}" />
+                <Button Style="{StaticResource NavyButton}" Content="STEP 2: SAVE SECOND WEIGHT" Command="{Binding CaptureSecondWeightCommand}"
+                        Visibility="{Binding ManualMode, Converter={StaticResource BoolToVisibility}}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3" Text="CANCELLATION REASON" />
+              <TextBox AutomationProperties.Name="Cancellation reason" Text="{Binding CancelReason, UpdateSourceTrigger=PropertyChanged}" />
+              <Button Style="{StaticResource DangerButton}" Content="Cancel weighment" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding CancelSelectedCommand}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
       </Border>
-
-      <DataGrid AutomationProperties.Name="Open weighments" ItemsSource="{Binding OpenWeighments}" SelectedItem="{Binding SelectedOpen}"
-                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
-                Margin="0,8,0,0" GridLinesVisibility="Horizontal">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="Slip" Binding="{Binding SlipNumber}" />
-          <DataGridTextColumn Header="Vehicle" Binding="{Binding Vehicle}" />
-          <DataGridTextColumn Header="Direction" Binding="{Binding Direction}" />
-          <DataGridTextColumn Header="Material" Binding="{Binding Material}" />
-          <DataGridTextColumn Header="Supplier/Customer" Binding="{Binding Party}" />
-          <DataGridTextColumn Header="First" Binding="{Binding FirstLabel}" />
-          <DataGridTextColumn Header="First weight" Binding="{Binding FirstWeight}" />
-          <DataGridTextColumn Header="Time in" Binding="{Binding FirstTime}" />
-          <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="*" />
-        </DataGrid.Columns>
-      </DataGrid>
-    </DockPanel>
-  </Grid>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

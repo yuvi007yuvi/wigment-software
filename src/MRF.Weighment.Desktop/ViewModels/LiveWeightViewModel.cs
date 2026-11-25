@@ -1,17 +1,15 @@
 using System.Globalization;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MRF.Weighment.ClientConfiguration;
-using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Hardware;
 
 namespace MRF.Weighment.Desktop.ViewModels;
 
 /// <summary>
-/// Live indicator display and, in simulator mode, a control to "drive a vehicle" onto the
-/// simulated weighbridge. Display only: captures always go through
-/// <see cref="IndicatorMonitor.TryGetCapturableWeight"/>.
+/// Live indicator display (WeighT360Pro style: big zero-padded digits, Conn/Read/Stab/Disc lamps,
+/// under-zero warning) and, in simulator mode, a control to "drive a vehicle" on. Display only:
+/// captures always go through <see cref="IndicatorMonitor.TryGetCapturableWeight"/>.
 /// </summary>
 public sealed partial class LiveWeightViewModel : ObservableObject
 {
@@ -27,23 +25,34 @@ public sealed partial class LiveWeightViewModel : ObservableObject
         Apply(_monitor.Current);
     }
 
+    /// <summary>Raised on the UI thread after every update (the weighment summary recalculates).</summary>
+    public event EventHandler? Updated;
+
     [ObservableProperty] private string _weightText = "-----";
-    [ObservableProperty] private string _unitLabel = "kg";
+    [ObservableProperty] private string _unitLabel = "KG";
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private bool _isStable;
     [ObservableProperty] private bool _isReceiving;
+    [ObservableProperty] private bool _isConnected;
+    [ObservableProperty] private bool _isDisconnected;
+    [ObservableProperty] private bool _isNegative;
     [ObservableProperty] private bool _isEnabled;
     [ObservableProperty] private bool _isSimulator;
     [ObservableProperty] private string _simulatorTargetText = "0";
     [ObservableProperty] private string? _simulatorError;
 
+    /// <summary>Latest reading in kg while receiving (display/summary only).</summary>
+    public decimal? Kilograms { get; private set; }
+
     public IndicatorMonitor Monitor => _monitor;
+
+    public DisplayFormat Format => _format;
 
     public async Task StartAsync(HardwareSettings hardware, DisplayFormat format)
     {
         ArgumentNullException.ThrowIfNull(hardware);
         _format = format;
-        UnitLabel = format.UnitLabel;
+        UnitLabel = format.UnitLabel.ToUpperInvariant();
         IsSimulator = hardware.Connection == IndicatorConnection.Simulator;
         await _monitor.StartAsync(hardware).ConfigureAwait(true);
         Apply(_monitor.Current);
@@ -70,15 +79,21 @@ public sealed partial class LiveWeightViewModel : ObservableObject
     {
         IsEnabled = live.State != IndicatorState.Disabled;
         IsReceiving = live.State == IndicatorState.Receiving;
+        IsConnected = live.State is IndicatorState.Receiving or IndicatorState.NoData;
+        IsDisconnected = live.State is IndicatorState.Disconnected or IndicatorState.Connecting;
         IsStable = IsReceiving && live.IsStable;
-        WeightText = IsReceiving && live.Kilograms is { } kg ? FormatSigned(kg) : "-----";
+        Kilograms = IsReceiving ? live.Kilograms : null;
+        IsNegative = Kilograms < 0;
+        WeightText = Kilograms is { } kg ? Pad(kg < 0 ? "-" + _format.Weight(-kg) : _format.Weight(kg)) : "-----";
         StatusText = live.State switch
         {
             IndicatorState.Disabled => "No indicator configured – manual entry",
             IndicatorState.Receiving => (live.IsStable ? "STABLE" : "MOTION") + $" · {live.Source}",
             _ => live.Message ?? live.State.ToString(),
         };
+        Updated?.Invoke(this, EventArgs.Empty);
     }
 
-    private string FormatSigned(decimal kg) => kg < 0 ? "-" + _format.Weight(-kg) : _format.Weight(kg);
+    /// <summary>WSMS shows at least five digits (e.g. 00980) like a physical indicator.</summary>
+    private static string Pad(string text) => text.StartsWith('-') || text.Contains('.', StringComparison.Ordinal) || text.Contains(',', StringComparison.Ordinal) ? text : text.PadLeft(5, '0');
 }

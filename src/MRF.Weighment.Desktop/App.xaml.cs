@@ -76,6 +76,8 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<WeighmentViewModel>();
                 services.AddSingleton<TransactionsViewModel>();
                 services.AddSingleton<MastersViewModel>();
+                services.AddSingleton<FleetPagesViewModel>();
+                services.AddSingleton<WeighingSettingsViewModel>();
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<MainWindow>();
             })

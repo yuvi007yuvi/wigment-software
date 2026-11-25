@@ -10,7 +10,7 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
 | 5 | Hardware integration | **Done with simulator** (2026-11-25). The production protocol for each client's indicator is **not yet validated**: it needs the brand, model and manual, and a captured sample |
 | 6 | Slip generation and printing | **Done** (2026-11-25). Physical printing not yet tried by a person |
-| 6b | WSMS (WeighT360Pro) parity: its UI look and weighing methods | **In progress.** Slice 1 (masters and single-pass method) done |
+| 6b | WSMS (WeighT360Pro) parity: its UI look and weighing methods | **In progress.** Slices 1–2 (masters, single-pass method, WSMS look and screens) done |
 | 7 | Cloud integration and synchronization (Supabase) | Pending. WSMS already uses Supabase, so the existing project can be reused |
 | 8 | Reports and analytics | Pending |
 | 9 | Security, audit and backup | Pending |
@@ -291,12 +291,37 @@ Delivered:
   - `weighment_transactions` gains `vehicle_id`, `source_id`, `destination_id` and `method`, added with `ALTER TABLE ADD` only.
   - These have **no database foreign keys on purpose**, because an FK would force a SQLite rebuild that drops the protective triggers. The service validates the references instead.
 
+### Slice 2: WSMS look and screens (done)
+
+- `dotnet build` succeeded with 0 warnings. `dotnet test` ran 213 tests: 213 passed.
+- **UI walkthrough** via UI Automation, against a scratch data folder with no native dialogs. The app's own window was captured with `PrintWindow` for visual review.
+  1. Created vehicle type TIPPER (default tare 6500) and vehicle MH12AB1234 (stored tare 9870), source Ward 12, destination MRF line 1 (default), and material PET.
+  2. **Settings:** method set to Single pass. **Hardware:** Simulator.
+  3. **Weighment:** picked the vehicle, and Vehicle Info showed tare **9870 kg** from the master. The simulator settled at 24560 STABLE. Weight Summary showed net **14690 kg**.
+  4. **SAVE & PRINT SLIP** opened the slip preview ("Original"). The weighment completed at gross 24560, tare 9870, net 14690.
+  5. **Slip History** showed 1 completed weighment, total net 14690 kg. The app closed cleanly, and the log had no warnings.
+- **Screenshots reviewed.** Fixes made after reviewing them:
+  - The vehicle-type filter showed blank; it now shows "All types".
+  - The status dot was red when no weighbridge was configured; it is now grey.
+  - The weighment page opened scrolled down; it now always opens at the top.
+
+Delivered:
+- **Theme** (`Themes/Theme.xaml`): the WeighT360Pro palette (green-50 to green-100 sidebar, green-600 accents, slate text, white cards), rounded inputs and buttons (Primary/Navy/Amber/Danger), and data-grid styling.
+- **Shell:**
+  - Sidebar with the product logo, product name, client badge with licence days left, and navigation filtered by permissions: Weighment, Slip History, Vehicles, Vehicle Types, Materials, Sources, Destinations, Settings, Hardware.
+  - The sidebar can collapse. Logout is in the footer.
+  - Breadcrumb header with the user's name, role and avatar initial.
+  - Bottom status bar: cloud sync on the left, weighbridge on the right.
+- **Weighment screen**, WSMS layout:
+  - Left: Weighment Entry with direction, sequence (two-pass), vehicle type filter, searchable vehicle, unregistered vehicle number (two-pass only), driver, material, source, destination (default preselected), supplier/customer, remarks, a manual weight box, and a tare override (single pass).
+  - Right: live weight with zero-padded digits and CONN/READ/STAB/DISC lamps, an under-zero warning, a Manual tick box, the simulator panel, Vehicle Info and Weight Summary cards, and **SAVE & PRINT SLIP** (single pass) or **STEP 1 / STEP 2** (two pass).
+  - After a weighment completes, the slip preview opens straight away, as in WSMS.
+- **Master pages:** Vehicles (with stored tare), Vehicle Types (default tare), Sources, Destinations (default).
+- **Settings page:** weighing method, tare override, manual and automatic entry, and require-stable. Saved as a site override (Manage Client Settings permission).
+- **Branding:** product name `WeighT360Pro` (configurable in `appsettings.json`) and product logo. Client names and logos still come from the client record and configuration.
+
 ### Remaining slices
 
-1. **UI restyle to match WSMS:**
-   - Green gradient sidebar with logo and client badge (licence days left), breadcrumb header, and a bottom status bar (cloud sync, weighbridge).
-   - Weighment screen laid out like WSMS: searchable Vehicle Type and Vehicle, Driver, Material, Source and Destination on the left; live weight with Conn/Read/Stab/Disc indicators, Vehicle Info and Weight Summary cards, and Save & Print on the right.
-   - Vehicles, Vehicle Types, Sources and Destinations master screens.
-2. **Weighbridge agent features from WSMS:** AUTO COM-port/baud scan, poll command (demand-mode indicators), DTR/RTS line control, reversed digits, and raw hex frame logging for diagnostics.
+1. **Weighbridge agent features from WSMS:** AUTO COM-port/baud scan, poll command (demand-mode indicators), DTR/RTS line control, reversed digits, and raw hex frame logging for diagnostics.
 3. **Hindi/English UI switch** (WSMS has i18n).
 4. **Slip:** add vehicle type, source and destination lines.

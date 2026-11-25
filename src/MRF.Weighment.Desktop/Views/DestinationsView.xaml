@@ -1,0 +1,44 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.DestinationsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="340" />
+    </Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Card}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Destinations" />
+        <DataGrid AutomationProperties.Name="Destinations list" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="CODE" Binding="{Binding Code}" />
+            <DataGridTextColumn Header="NAME" Binding="{Binding Name}" Width="*" />
+            <DataGridTextColumn Header="LOCATION" Binding="{Binding Location}" Width="*" />
+            <DataGridCheckBoxColumn Header="DEFAULT" Binding="{Binding IsDefault}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="Add / edit" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="CODE" />
+        <TextBox AutomationProperties.Name="Destination code field" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="NAME" />
+        <TextBox AutomationProperties.Name="Destination name field" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="LOCATION" />
+        <TextBox AutomationProperties.Name="Destination location field" Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}" />
+        <CheckBox Content="Default destination (pre-selected on weighment)" IsChecked="{Binding IsDefault}" Margin="0,10,0,0" />
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+        <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <Button Content="New" Command="{Binding NewCommand}" Margin="0,0,8,0" />
+          <Button Style="{StaticResource PrimaryButton}" Content="Save" Command="{Binding SaveCommand}" />
+
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

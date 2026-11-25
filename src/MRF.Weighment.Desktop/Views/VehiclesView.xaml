@@ -1,0 +1,52 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.VehiclesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="340" />
+    </Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Card}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Vehicles" />
+        <DataGrid AutomationProperties.Name="Vehicles list" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="VEHICLE NO." Binding="{Binding Number}" />
+            <DataGridTextColumn Header="TYPE" Binding="{Binding VehicleTypeName}" />
+            <DataGridTextColumn Header="DRIVER" Binding="{Binding DriverName}" />
+            <DataGridTextColumn Header="MOBILE" Binding="{Binding DriverMobile}" />
+            <DataGridTextColumn Header="OWNER" Binding="{Binding Owner}" Width="*" />
+            <DataGridTextColumn Header="TARE (KG)" Binding="{Binding EffectiveTareKg}" />
+            <DataGridCheckBoxColumn Header="ACTIVE" Binding="{Binding IsActive}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="Add / edit" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE NUMBER" />
+        <TextBox AutomationProperties.Name="Vehicle number field" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" IsEnabled="{Binding IsEditing, Converter={StaticResource InverseBool}}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE TYPE" />
+        <ComboBox AutomationProperties.Name="Vehicle type field" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="DRIVER NAME" />
+        <TextBox AutomationProperties.Name="Driver name field" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="DRIVER MOBILE" />
+        <TextBox AutomationProperties.Name="Driver mobile field" Text="{Binding DriverMobile, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="OWNER" />
+        <TextBox AutomationProperties.Name="Owner field" Text="{Binding Owner, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="TARE WEIGHT (KG) – EMPTY VEHICLE" />
+        <TextBox AutomationProperties.Name="Tare field" Text="{Binding TareKg, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+        <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <Button Content="New" Command="{Binding NewCommand}" Margin="0,0,8,0" />
+          <Button Style="{StaticResource PrimaryButton}" Content="Save" Command="{Binding SaveCommand}" />
+          <Button Content="Activate/Deactivate" Command="{Binding ToggleActiveCommand}" Margin="8,0,0,0" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

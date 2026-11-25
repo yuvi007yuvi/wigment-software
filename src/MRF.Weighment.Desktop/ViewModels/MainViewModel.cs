@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,11 +10,18 @@ using MRF.Weighment.Domain.Security;
 
 namespace MRF.Weighment.Desktop.ViewModels;
 
-/// <summary>Shell view model. Sync and backup status are placeholders until Phases 7 and 9.</summary>
+/// <summary>One entry in the sidebar. <see cref="Glyph"/> is a Segoe MDL2 Assets character.</summary>
+public sealed record NavItem(string Title, string Glyph, object Page, Func<Task>? OnOpen = null);
+
+/// <summary>
+/// WeighT360Pro-style shell: sidebar navigation filtered by the user's permissions, breadcrumb
+/// header with the signed-in user, and a status bar with cloud-sync and weighbridge state.
+/// </summary>
 public sealed partial class MainViewModel : ViewModelBase
 {
     private readonly SessionState _session;
     private readonly SiteContextLoader _siteLoader;
+    private SiteContext? _site;
 
     public MainViewModel(
         IOptions<ApplicationOptions> options,
@@ -21,19 +30,28 @@ public sealed partial class MainViewModel : ViewModelBase
         WeighmentViewModel weighment,
         TransactionsViewModel transactions,
         MastersViewModel masters,
+        FleetPagesViewModel fleet,
         HardwareSettingsViewModel hardware,
+        WeighingSettingsViewModel weighingSettings,
         IServiceScopeFactory scopes)
         : base(scopes)
     {
+        WeighingSettings = weighingSettings;
+        WeighingSettings.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         ArgumentNullException.ThrowIfNull(options);
-        Title = options.Value.DisplayName;
+        ArgumentNullException.ThrowIfNull(fleet);
+        ProductName = options.Value.DisplayName;
         _session = session;
         _siteLoader = siteLoader;
         Weighment = weighment;
         Transactions = transactions;
         Masters = masters;
+        Fleet = fleet;
         Hardware = hardware;
+        Live = weighment.Live;
+
         Masters.MastersChanged += async (_, _) => await ReloadWeighmentAsync().ConfigureAwait(true);
+        Fleet.Changed += async (_, _) => await ReloadWeighmentAsync().ConfigureAwait(true);
         Hardware.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         _session.Changed += (_, _) => RefreshUser();
         RefreshUser();
@@ -41,7 +59,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public event EventHandler? SignedOut;
 
-    public string Title { get; }
+    public string ProductName { get; }
+
+    public string Title => ProductName;
 
     public WeighmentViewModel Weighment { get; }
 
@@ -49,21 +69,50 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public MastersViewModel Masters { get; }
 
+    public FleetPagesViewModel Fleet { get; }
+
     public HardwareSettingsViewModel Hardware { get; }
 
-    [ObservableProperty] private bool _canConfigureHardware;
+    public WeighingSettingsViewModel WeighingSettings { get; }
 
-    [ObservableProperty] private string _userStatus = string.Empty;
-    [ObservableProperty] private string _registrationStatus = string.Empty;
-    [ObservableProperty] private string _syncStatus = "Cloud sync: not configured";
-    [ObservableProperty] private string _backupStatus = "Last backup: never";
-    [ObservableProperty] private bool _canWeigh;
-    [ObservableProperty] private bool _canViewTransactions;
-    [ObservableProperty] private bool _canManageMasters;
+    public LiveWeightViewModel Live { get; }
 
-    private SiteContext? _site;
+    public ObservableCollection<NavItem> NavItems { get; } = [];
 
-    /// <summary>Loads site settings and every screen for the signed-in user. Call after each sign-in.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentPage), nameof(Breadcrumb))]
+    private NavItem? _selectedNav;
+
+    public object? CurrentPage => SelectedNav?.Page;
+
+    public string Breadcrumb => (SelectedNav?.Title ?? "Overview").ToUpperInvariant();
+
+    [ObservableProperty] private string _userName = string.Empty;
+    [ObservableProperty] private string _userRole = string.Empty;
+    [ObservableProperty] private string _userInitial = "?";
+    [ObservableProperty] private string _clientBadge = string.Empty;
+    [ObservableProperty] private string _licenceBadge = string.Empty;
+    [ObservableProperty] private string _siteName = string.Empty;
+    [ObservableProperty] private string _syncStatus = "Cloud sync not configured";
+    [ObservableProperty] private bool _isSidebarCollapsed;
+
+    // Kept for compatibility with earlier smoke tests and the status text.
+    public string UserStatus => $"{UserName} ({UserRole})";
+
+    public string RegistrationStatus => $"Site: {SiteName}";
+
+    partial void OnSelectedNavChanged(NavItem? value)
+    {
+        if (value?.OnOpen is { } open)
+        {
+            _ = open();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+
+    /// <summary>Loads site settings, builds the navigation for this user and loads each page. Call after every sign-in.</summary>
     public async Task LoadAsync()
     {
         ErrorMessage = null;
@@ -77,28 +126,48 @@ public sealed partial class MainViewModel : ViewModelBase
             return;
         }
 
-        RegistrationStatus = $"Site: {_site.Site.Code} – {_site.Site.Name}";
+        SiteName = $"{_site.Site.Code} – {_site.Site.Name}";
+        ClientBadge = _site.Client.Name.ToUpperInvariant();
+        LicenceBadge = _site.Client.License.ValidUntil is { } until
+            ? FormatLicence(until, _site.Site.LocalDate(DateTimeOffset.UtcNow))
+            : "Licence: no expiry";
+        OnPropertyChanged(nameof(RegistrationStatus));
         RefreshUser();
+        BuildNavigation();
 
-        if (CanWeigh)
+        var p = _session.Permissions;
+        if (p.Contains(Permission.CreateWeighment))
         {
             await Weighment.LoadAsync(_site).ConfigureAwait(true);
         }
+        else
+        {
+            await Live.StartAsync(_site.Configuration.Hardware, _site.Format).ConfigureAwait(true);
+        }
 
-        if (CanViewTransactions)
+        if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
         {
             await Transactions.LoadAsync(_site).ConfigureAwait(true);
         }
 
-        if (CanManageMasters)
+        if (p.Contains(Permission.ManageMasters))
         {
             await Masters.LoadAsync().ConfigureAwait(true);
         }
 
-        if (CanConfigureHardware)
+        if (p.Contains(Permission.ConfigureHardware))
         {
             Hardware.Load(_site);
         }
+
+        if (p.Contains(Permission.ManageClientSettings))
+        {
+            WeighingSettings.Load(_site);
+        }
+
+        // Keep the user on the same page after a settings reload.
+        var keep = SelectedNav?.Title;
+        SelectedNav = NavItems.FirstOrDefault(n => n.Title == keep) ?? NavItems.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -110,9 +179,44 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
+    private void BuildNavigation()
+    {
+        var p = _session.Permissions;
+        NavItems.Clear();
+
+        if (p.Contains(Permission.CreateWeighment))
+        {
+            NavItems.Add(new NavItem("Weighment", "", Weighment));
+        }
+
+        if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
+        {
+            NavItems.Add(new NavItem("Slip History", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
+        }
+
+        if (p.Contains(Permission.ManageMasters))
+        {
+            NavItems.Add(new NavItem("Vehicles", "", Fleet.Vehicles, Fleet.Vehicles.LoadAsync));
+            NavItems.Add(new NavItem("Vehicle Types", "", Fleet.VehicleTypes, Fleet.VehicleTypes.LoadAsync));
+            NavItems.Add(new NavItem("Materials", "", Masters, Masters.LoadAsync));
+            NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync));
+            NavItems.Add(new NavItem("Destinations", "", Fleet.Destinations, Fleet.Destinations.LoadAsync));
+        }
+
+        if (p.Contains(Permission.ManageClientSettings))
+        {
+            NavItems.Add(new NavItem("Settings", "", WeighingSettings));
+        }
+
+        if (p.Contains(Permission.ConfigureHardware))
+        {
+            NavItems.Add(new NavItem("Hardware", "", Hardware));
+        }
+    }
+
     private async Task ReloadWeighmentAsync()
     {
-        if (_site is not null && CanWeigh)
+        if (_site is not null && _session.IsSignedIn && _session.Permissions.Contains(Permission.CreateWeighment))
         {
             await Weighment.LoadAsync(_site).ConfigureAwait(true);
         }
@@ -120,16 +224,23 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private void RefreshUser()
     {
-        var signedIn = _session.IsSignedIn;
-        UserStatus = signedIn ? $"{_session.User.DisplayName} ({_session.User.Role})" : "Not signed in";
-        var permissions = signedIn ? _session.Permissions : new HashSet<Permission>();
-        CanWeigh = permissions.Contains(Permission.CreateWeighment);
-        CanViewTransactions = permissions.Contains(Permission.ViewOwnTransactions) || permissions.Contains(Permission.ViewSiteTransactions);
-        CanManageMasters = permissions.Contains(Permission.ManageMasters);
-        CanConfigureHardware = permissions.Contains(Permission.ConfigureHardware);
-        if (!_session.IsProvisioned)
+        if (!_session.IsSignedIn)
         {
-            RegistrationStatus = "Installation not set up";
+            UserName = "Not signed in";
+            UserRole = string.Empty;
+            UserInitial = "?";
+            return;
         }
+
+        UserName = _session.User.DisplayName;
+        UserRole = _session.User.Role.ToString().ToUpperInvariant();
+        UserInitial = UserName.Length > 0 ? UserName[..1].ToUpper(CultureInfo.CurrentCulture) : "?";
+        OnPropertyChanged(nameof(UserStatus));
+    }
+
+    private static string FormatLicence(DateOnly until, DateOnly today)
+    {
+        var days = until.DayNumber - today.DayNumber;
+        return days < 0 ? "Licence expired" : days == 0 ? "Licence ends today" : $"{days} days left";
     }
 }

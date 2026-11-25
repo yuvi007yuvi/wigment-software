@@ -1,11 +1,12 @@
-using MRF.Weighment.ClientConfiguration;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Weighing;
+using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Domain.Configuration;
 using MRF.Weighment.Domain.Security;
@@ -14,15 +15,19 @@ using MRF.Weighment.Domain.Weighing;
 namespace MRF.Weighment.Desktop.ViewModels;
 
 /// <summary>
-/// Operator screen: open a weighment with its first weight, then complete it with the second
-/// weight. Weights are entered manually in this phase; indicator capture arrives in Phase 5.
+/// Weighment screen in the WeighT360Pro layout. The site's configured method decides the flow:
+/// <list type="bullet">
+/// <item>Single pass: pick a vehicle (its stored tare fills in), live gross, Save &amp; Print.</item>
+/// <item>Two pass: capture the first weight, then complete from the open list with the second.</item>
+/// </list>
+/// Automatic weights are always taken from the indicator monitor, never from the display text.
 /// </summary>
 public sealed partial class WeighmentViewModel : ViewModelBase
 {
     private readonly ISessionContext _session;
-    private WeighmentRules _rules = new();
-
     private readonly SlipPreviewLauncher _slips;
+    private WeighmentRules _rules = new();
+    private List<VehicleSummary> _allVehicles = [];
 
     public WeighmentViewModel(IServiceScopeFactory scopes, ISessionContext session, LiveWeightViewModel live, SlipPreviewLauncher slips)
         : base(scopes)
@@ -30,51 +35,78 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         _session = session;
         _slips = slips;
         Live = live;
-    }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLastCompleted))]
-    private Guid? _lastCompletedId;
-
-    [ObservableProperty] private bool _canPrint;
-
-    public bool HasLastCompleted => LastCompletedId is not null && CanPrint;
-
-    [RelayCommand]
-    private async Task PrintLastSlipAsync()
-    {
-        if (LastCompletedId is { } id && await _slips.ShowAsync(id).ConfigureAwait(true) is { } error)
-        {
-            ErrorMessage = error;
-        }
+        Live.Updated += (_, _) => RecalculateSummary();
     }
 
     public LiveWeightViewModel Live { get; }
 
     public DisplayFormat Format { get; private set; } = DisplayFormat.Default;
 
-    [ObservableProperty] private bool _automaticCaptureAllowed;
-
     public ObservableCollection<WeighmentDirection> Directions { get; } = [];
 
     public ObservableCollection<WeighmentSequence> Sequences { get; } = [WeighmentSequence.GrossFirst, WeighmentSequence.TareFirst];
+
+    /// <summary>First entry is the "All types" filter (empty id).</summary>
+    public ObservableCollection<VehicleTypeSummary> VehicleTypes { get; } = [];
+
+    private static readonly VehicleTypeSummary AllTypes = new(Guid.Empty, string.Empty, "All types", null, true, 0);
+
+    public ObservableCollection<VehicleSummary> Vehicles { get; } = [];
 
     public ObservableCollection<MaterialSummary> Materials { get; } = [];
 
     public ObservableCollection<PartySummary> Parties { get; } = [];
 
+    public ObservableCollection<SourceSummary> Sources { get; } = [];
+
+    public ObservableCollection<DestinationSummary> Destinations { get; } = [];
+
     public ObservableCollection<WeighmentRow> OpenWeighments { get; } = [];
 
-    [ObservableProperty] private WeighmentDirection _direction;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTwoPass), nameof(MethodLabel))]
+    private bool _isSinglePass;
+
+    public bool IsTwoPass => !IsSinglePass;
+
+    public string MethodLabel => IsSinglePass ? "Single pass · tare from vehicle master" : "Two pass · first and second weight";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PartyLabel))]
+    private WeighmentDirection _direction;
+
     [ObservableProperty] private WeighmentSequence _sequence;
     [ObservableProperty] private bool _canChooseSequence;
+    [ObservableProperty] private VehicleTypeSummary? _vehicleTypeFilter;
+    [ObservableProperty] private VehicleSummary? _selectedVehicle;
     [ObservableProperty] private string _vehicleNumber = string.Empty;
     [ObservableProperty] private MaterialSummary? _selectedMaterial;
     [ObservableProperty] private PartySummary? _selectedParty;
+    [ObservableProperty] private SourceSummary? _selectedSource;
+    [ObservableProperty] private DestinationSummary? _selectedDestination;
     [ObservableProperty] private string _driverName = string.Empty;
     [ObservableProperty] private string _driverMobile = string.Empty;
     [ObservableProperty] private string _remarks = string.Empty;
+
+    [ObservableProperty] private bool _manualEntryAllowed = true;
+    [ObservableProperty] private bool _automaticCaptureAllowed;
+    [ObservableProperty] private bool _canOverrideTare;
+
+    /// <summary>WSMS "Manual" tick box: type the gross (and tare) instead of reading the indicator.</summary>
+    [ObservableProperty] private bool _manualMode;
+
+    [ObservableProperty] private string _manualGrossText = string.Empty;
+    [ObservableProperty] private string _tareOverrideText = string.Empty;
     [ObservableProperty] private string _firstWeightText = string.Empty;
+
+    // Vehicle info / weight summary cards
+    [ObservableProperty] private string _infoNumber = "-";
+    [ObservableProperty] private string _infoType = "-";
+    [ObservableProperty] private string _infoDriver = "-";
+    [ObservableProperty] private string _infoTare = "-";
+    [ObservableProperty] private string _summaryGross = "0";
+    [ObservableProperty] private string _summaryTare = "0";
+    [ObservableProperty] private string _summaryNet = "0";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -83,13 +115,19 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     [ObservableProperty] private string _secondWeightText = string.Empty;
     [ObservableProperty] private string _cancelReason = string.Empty;
     [ObservableProperty] private bool _canCancel;
-    [ObservableProperty] private bool _manualEntryAllowed = true;
+    [ObservableProperty] private bool _canPrint;
     [ObservableProperty] private string? _lastResult;
     [ObservableProperty] private string _unitLabel = "kg";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastCompleted))]
+    private Guid? _lastCompletedId;
+
     public bool HasSelection => SelectedOpen is not null;
 
-    public string PartyLabel => Direction == WeighmentDirection.Inward ? "Supplier" : "Customer";
+    public bool HasLastCompleted => LastCompletedId is not null && CanPrint;
+
+    public string PartyLabel => Direction == WeighmentDirection.Inward ? "SUPPLIER" : "CUSTOMER";
 
     public async Task LoadAsync(SiteContext site)
     {
@@ -97,15 +135,20 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         Format = site.Format;
         UnitLabel = Format.UnitLabel;
         _rules = site.Configuration.Weighment;
-        ManualEntryAllowed = _rules.ManualEntryAllowed && _session.Permissions.Contains(Permission.EnterManualWeight);
-        CanCancel = _session.Permissions.Contains(Permission.CancelTransaction);
-        CanPrint = _session.Permissions.Contains(Permission.PrintSlip);
+        IsSinglePass = _rules.Method == WeighmentMethod.SinglePassStoredTare;
+
+        var p = _session.Permissions;
+        ManualEntryAllowed = _rules.ManualEntryAllowed && p.Contains(Permission.EnterManualWeight);
+        CanOverrideTare = IsSinglePass && _rules.AllowTareOverride && p.Contains(Permission.EnterManualWeight);
+        CanCancel = p.Contains(Permission.CancelTransaction);
+        CanPrint = p.Contains(Permission.PrintSlip);
         LastCompletedId = null;
 
         await Live.StartAsync(site.Configuration.Hardware, Format).ConfigureAwait(true);
         AutomaticCaptureAllowed = _rules.AutomaticCaptureAllowed
-            && site.Configuration.Hardware.Connection != ClientConfiguration.IndicatorConnection.None
-            && _session.Permissions.Contains(Permission.CaptureAutomaticWeight);
+            && site.Configuration.Hardware.Connection != IndicatorConnection.None
+            && p.Contains(Permission.CaptureAutomaticWeight);
+        ManualMode = !AutomaticCaptureAllowed && ManualEntryAllowed;
 
         Directions.Clear();
         if (_rules.InwardEnabled)
@@ -120,33 +163,105 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
         Direction = Directions.FirstOrDefault();
         Sequence = _rules.DefaultSequence;
-        CanChooseSequence = _rules.AllowSequenceOverride;
+        CanChooseSequence = IsTwoPass && _rules.AllowSequenceOverride;
 
-        await RunAsync<MasterDataService>(async masters =>
+        await RunAsync<FleetService>(async fleet =>
         {
-            Replace(Materials, await masters.ListAvailableMaterialsAsync().ConfigureAwait(true));
+            VehicleTypes.Clear();
+            VehicleTypes.Add(AllTypes);
+            foreach (var t in await fleet.ListVehicleTypesAsync(activeOnly: true).ConfigureAwait(true))
+            {
+                VehicleTypes.Add(t);
+            }
+
+            _allVehicles = (await fleet.ListVehiclesAsync(availableHereOnly: true).ConfigureAwait(true)).Where(v => v.IsActive).ToList();
+            Replace(Sources, await fleet.ListSourcesAsync(availableHereOnly: true).ConfigureAwait(true));
+            Replace(Destinations, await fleet.ListDestinationsAsync(availableHereOnly: true).ConfigureAwait(true));
         }).ConfigureAwait(true);
+        VehicleTypeFilter = AllTypes;
+        ApplyVehicleFilter();
+
+        await RunAsync<MasterDataService>(async masters => Replace(Materials, await masters.ListAvailableMaterialsAsync().ConfigureAwait(true))).ConfigureAwait(true);
         await LoadPartiesAsync().ConfigureAwait(true);
+        ResetForm();
         await RefreshAsync().ConfigureAwait(true);
     }
 
-    partial void OnDirectionChanged(WeighmentDirection value)
+    partial void OnDirectionChanged(WeighmentDirection value) => _ = LoadPartiesAsync();
+
+    partial void OnVehicleTypeFilterChanged(VehicleTypeSummary? value) => ApplyVehicleFilter();
+
+    partial void OnSelectedVehicleChanged(VehicleSummary? value)
     {
-        OnPropertyChanged(nameof(PartyLabel));
-        _ = LoadPartiesAsync();
+        if (value is not null)
+        {
+            VehicleNumber = value.Number;
+            if (!string.IsNullOrWhiteSpace(value.DriverName))
+            {
+                DriverName = value.DriverName;
+            }
+
+            DriverMobile = value.DriverMobile ?? DriverMobile;
+        }
+
+        RecalculateSummary();
     }
 
+    partial void OnManualModeChanged(bool value) => RecalculateSummary();
+
+    partial void OnManualGrossTextChanged(string value) => RecalculateSummary();
+
+    partial void OnTareOverrideTextChanged(string value) => RecalculateSummary();
+
+    // ---------------- Single pass ----------------
+
     [RelayCommand]
-    private async Task RefreshAsync()
+    private async Task SaveSinglePassAsync()
     {
-        var selectedId = SelectedOpen?.Item.Id;
-        await RunAsync<WeighmentQueryService>(async queries =>
+        LastResult = null;
+        if (SelectedVehicle is null)
         {
-            var open = await queries.ListOpenAsync().ConfigureAwait(true);
-            Replace(OpenWeighments, open.Select(o => new WeighmentRow(o, Format)));
-        }).ConfigureAwait(true);
-        SelectedOpen = OpenWeighments.FirstOrDefault(o => o.Item.Id == selectedId);
+            ErrorMessage = "Select a vehicle.";
+            return;
+        }
+
+        if (SelectedMaterial is null)
+        {
+            ErrorMessage = "Select a material.";
+            return;
+        }
+
+        if (!TryGetGross(out var gross))
+        {
+            return;
+        }
+
+        decimal? tareOverride = null;
+        if (!string.IsNullOrWhiteSpace(TareOverrideText))
+        {
+            if (!Format.TryParseWeight(TareOverrideText, out var t, out var error))
+            {
+                ErrorMessage = "Tare: " + error;
+                return;
+            }
+
+            tareOverride = t;
+        }
+
+        var command = new SinglePassCommand(Direction, SelectedVehicle.Id, SelectedMaterial.Id, SelectedParty?.Id, NullIfBlank(DriverName), NullIfBlank(DriverMobile), NullIfBlank(Remarks), gross, tareOverride)
+        {
+            SourceId = SelectedSource?.Id,
+            DestinationId = SelectedDestination?.Id,
+        };
+
+        WeighmentSummary? result = null;
+        if (await RunAsync<WeighmentService>(async s => result = await s.RecordSinglePassAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            await AfterCompletedAsync(result!).ConfigureAwait(true);
+        }
     }
+
+    // ---------------- Two pass ----------------
 
     [RelayCommand]
     private async Task CaptureFirstWeightAsync()
@@ -158,7 +273,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
-        await StartWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
+        await StartTwoPassAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -171,7 +286,20 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
-        await StartWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
+        await StartTwoPassAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CaptureSecondWeightAsync()
+    {
+        LastResult = null;
+        if (!Format.TryParseWeight(SecondWeightText, out var kg, out var error))
+        {
+            ErrorMessage = error;
+            return;
+        }
+
+        await CompleteTwoPassAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -184,76 +312,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
-        await CompleteWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
-    }
-
-    private async Task StartWeighmentAsync(CapturedWeight weight)
-    {
-        var kg = weight.Kilograms;
-        if (SelectedMaterial is null)
-        {
-            ErrorMessage = "Select a material.";
-            return;
-        }
-
-        var command = new StartWeighmentCommand(
-            Direction,
-            CanChooseSequence ? Sequence : null,
-            VehicleNumber,
-            SelectedMaterial.Id,
-            SelectedParty?.Id,
-            DriverName,
-            DriverMobile,
-            Remarks,
-            weight);
-
-        WeighmentSummary? result = null;
-        if (await RunAsync<WeighmentService>(async s => result = await s.StartAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
-        {
-            var first = result!.Sequence == WeighmentSequence.GrossFirst ? "gross" : "tare";
-            LastResult = $"Slip {result.SlipNumber}: {result.VehicleNumber} {first} weight {Format.WeightWithUnit(kg)} saved. Waiting for second weight.";
-            ClearNewForm();
-            await RefreshAsync().ConfigureAwait(true);
-        }
-    }
-
-    [RelayCommand]
-    private async Task CaptureSecondWeightAsync()
-    {
-        LastResult = null;
-        if (SelectedOpen is null)
-        {
-            ErrorMessage = "Select an open weighment.";
-            return;
-        }
-
-        if (!Format.TryParseWeight(SecondWeightText, out var kg, out var error))
-        {
-            ErrorMessage = error;
-            return;
-        }
-
-        await CompleteWeighmentAsync(new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false)).ConfigureAwait(true);
-    }
-
-    private async Task CompleteWeighmentAsync(CapturedWeight weight)
-    {
-        if (SelectedOpen is null)
-        {
-            ErrorMessage = "Select an open weighment.";
-            return;
-        }
-
-        var open = SelectedOpen.Item;
-        WeighmentSummary? result = null;
-        var command = new CompleteWeighmentCommand(open.Id, open.Revision, weight);
-        if (await RunAsync<WeighmentService>(async s => result = await s.CompleteAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
-        {
-            LastResult = $"Slip {result!.SlipNumber} completed: gross {Format.WeightWithUnit(result.GrossKg)}, tare {Format.WeightWithUnit(result.TareKg)}, net {Format.WeightWithUnit(result.NetKg)}.";
-            LastCompletedId = result.Id;
-            SecondWeightText = string.Empty;
-            await RefreshAsync().ConfigureAwait(true);
-        }
+        await CompleteTwoPassAsync(new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -275,26 +334,185 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    private async Task RefreshAsync()
+    {
+        if (IsSinglePass)
+        {
+            OpenWeighments.Clear();
+            return;
+        }
+
+        var selectedId = SelectedOpen?.Item.Id;
+        await RunAsync<WeighmentQueryService>(async queries =>
+            Replace(OpenWeighments, (await queries.ListOpenAsync().ConfigureAwait(true)).Select(o => new WeighmentRow(o, Format)))).ConfigureAwait(true);
+        SelectedOpen = OpenWeighments.FirstOrDefault(o => o.Item.Id == selectedId);
+    }
+
+    [RelayCommand]
+    private async Task PrintLastSlipAsync()
+    {
+        if (LastCompletedId is { } id && await _slips.ShowAsync(id).ConfigureAwait(true) is { } error)
+        {
+            ErrorMessage = error;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearForm() => ResetForm();
+
+    private async Task StartTwoPassAsync(CapturedWeight weight)
+    {
+        if (SelectedMaterial is null)
+        {
+            ErrorMessage = "Select a material.";
+            return;
+        }
+
+        var command = new StartWeighmentCommand(
+            Direction,
+            CanChooseSequence ? Sequence : null,
+            SelectedVehicle?.Number ?? VehicleNumber,
+            SelectedMaterial.Id,
+            SelectedParty?.Id,
+            NullIfBlank(DriverName),
+            NullIfBlank(DriverMobile),
+            NullIfBlank(Remarks),
+            weight)
+        {
+            VehicleId = SelectedVehicle?.Id,
+            SourceId = SelectedSource?.Id,
+            DestinationId = SelectedDestination?.Id,
+        };
+
+        WeighmentSummary? result = null;
+        if (await RunAsync<WeighmentService>(async s => result = await s.StartAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            var first = result!.Sequence == WeighmentSequence.GrossFirst ? "gross" : "tare";
+            LastResult = $"Slip {result.SlipNumber}: {result.VehicleNumber} {first} weight {Format.WeightWithUnit(weight.Kilograms)} saved. Waiting for second weight.";
+            ResetForm();
+            await RefreshAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task CompleteTwoPassAsync(CapturedWeight weight)
+    {
+        if (SelectedOpen is null)
+        {
+            ErrorMessage = "Select an open weighment.";
+            return;
+        }
+
+        var open = SelectedOpen.Item;
+        WeighmentSummary? result = null;
+        if (await RunAsync<WeighmentService>(async s => result = await s.CompleteAsync(new CompleteWeighmentCommand(open.Id, open.Revision, weight)).ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            SecondWeightText = string.Empty;
+            await RefreshAsync().ConfigureAwait(true);
+            await AfterCompletedAsync(result!).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Like WSMS: after a completed weighment the slip opens for printing straight away.</summary>
+    private async Task AfterCompletedAsync(WeighmentSummary result)
+    {
+        LastResult = $"Slip {result.SlipNumber} completed: gross {Format.WeightWithUnit(result.GrossKg)}, tare {Format.WeightWithUnit(result.TareKg)}, net {Format.WeightWithUnit(result.NetKg)}.";
+        LastCompletedId = result.Id;
+        if (IsSinglePass)
+        {
+            ResetForm();
+        }
+
+        if (CanPrint)
+        {
+            await PrintLastSlipAsync().ConfigureAwait(true);
+        }
+    }
+
+    private bool TryGetGross(out CapturedWeight gross)
+    {
+        gross = default!;
+        if (ManualMode)
+        {
+            if (!Format.TryParseWeight(ManualGrossText, out var kg, out var error))
+            {
+                ErrorMessage = "Gross: " + error;
+                return false;
+            }
+
+            gross = new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false);
+            return true;
+        }
+
+        if (!Live.Monitor.TryGetCapturableWeight(out var live, out var reason))
+        {
+            ErrorMessage = reason;
+            return false;
+        }
+
+        gross = new CapturedWeight(live, WeightCaptureMode.Automatic, WasStable: true);
+        return true;
+    }
+
+    private void RecalculateSummary()
+    {
+        var v = SelectedVehicle;
+        InfoNumber = v?.Number ?? (string.IsNullOrWhiteSpace(VehicleNumber) ? "-" : VehicleNumber.ToUpperInvariant());
+        InfoType = v?.VehicleTypeName ?? "-";
+        InfoDriver = string.IsNullOrWhiteSpace(DriverName) ? v?.DriverName ?? "-" : DriverName;
+
+        decimal? tare = null;
+        if (!string.IsNullOrWhiteSpace(TareOverrideText) && Format.TryParseWeight(TareOverrideText, out var overrideKg, out _))
+        {
+            tare = overrideKg;
+        }
+        else if (IsSinglePass)
+        {
+            tare = v?.EffectiveTareKg;
+        }
+
+        decimal? gross = ManualMode
+            ? (Format.TryParseWeight(ManualGrossText, out var manual, out _) ? manual : null)
+            : Live.Kilograms;
+
+        InfoTare = tare is { } t ? Format.WeightWithUnit(t) : "-";
+        SummaryGross = gross is { } g ? (g < 0 ? $"Under zero ({Format.Weight(-g)})" : Format.WeightWithUnit(g)) : Format.WeightWithUnit(0);
+        SummaryTare = tare is { } tt ? "-" + Format.WeightWithUnit(tt) : Format.WeightWithUnit(0);
+        SummaryNet = Format.WeightWithUnit(Math.Max(0, (gross ?? 0) - (tare ?? 0)));
+    }
+
+    private void ApplyVehicleFilter()
+    {
+        var keep = SelectedVehicle?.Id;
+        Replace(Vehicles, _allVehicles.Where(v => VehicleTypeFilter is null || VehicleTypeFilter.Id == Guid.Empty || v.VehicleTypeId == VehicleTypeFilter.Id));
+        SelectedVehicle = Vehicles.FirstOrDefault(v => v.Id == keep);
+    }
+
     private async Task LoadPartiesAsync()
     {
         var direction = Direction;
-        await RunAsync<MasterDataService>(async masters =>
-        {
-            Replace(Parties, await masters.ListAvailablePartiesAsync(direction).ConfigureAwait(true));
-        }).ConfigureAwait(true);
-        // Re-select by id: reloaded items are new instances.
-        SelectedParty = SelectedParty is { } previous ? Parties.FirstOrDefault(p => p.Id == previous.Id) : null;
+        var keep = SelectedParty?.Id;
+        await RunAsync<MasterDataService>(async masters => Replace(Parties, await masters.ListAvailablePartiesAsync(direction).ConfigureAwait(true))).ConfigureAwait(true);
+        SelectedParty = Parties.FirstOrDefault(p => p.Id == keep);
     }
 
-    private void ClearNewForm()
+    private void ResetForm()
     {
+        SelectedVehicle = null;
         VehicleNumber = string.Empty;
         SelectedParty = null;
+        SelectedSource = null;
+        SelectedDestination = Destinations.FirstOrDefault(d => d.IsDefault);
         DriverName = string.Empty;
         DriverMobile = string.Empty;
         Remarks = string.Empty;
         FirstWeightText = string.Empty;
+        ManualGrossText = string.Empty;
+        TareOverrideText = string.Empty;
+        RecalculateSummary();
     }
+
+    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
     {
