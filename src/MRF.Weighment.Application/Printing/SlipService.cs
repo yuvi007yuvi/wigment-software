@@ -36,7 +36,14 @@ public sealed record SlipData(
     string? Watermark,
     int PrintNumber,
     string PrintedAt,
-    string PrintedBy);
+    string PrintedBy)
+{
+    public string? VehicleType { get; init; }
+
+    public string? Source { get; init; }
+
+    public string? Destination { get; init; }
+}
 
 /// <summary>
 /// Prepares slips and records every print. The first print of a completed weighment is the
@@ -122,6 +129,13 @@ public sealed class SlipService
                 user?.DisplayName ?? "(unknown user)");
         }
 
+        var vehicle = weighment.VehicleId is { } vehicleId
+            ? await _masters.FindVehicleAsync(_session.ClientId, vehicleId, cancellationToken).ConfigureAwait(false)
+            : null;
+        var vehicleType = vehicle is null ? null : await _masters.FindVehicleTypeAsync(_session.ClientId, vehicle.VehicleTypeId, cancellationToken).ConfigureAwait(false);
+        var source = weighment.SourceId is { } sourceId ? await _masters.FindSourceAsync(_session.ClientId, sourceId, cancellationToken).ConfigureAwait(false) : null;
+        var destination = weighment.DestinationId is { } destinationId ? await _masters.FindDestinationAsync(_session.ClientId, destinationId, cancellationToken).ConfigureAwait(false) : null;
+
         var gross = await LineAsync("Gross", weighment.GrossReading!).ConfigureAwait(false);
         var tare = await LineAsync("Tare", weighment.TareReading!).ConfigureAwait(false);
         var address = string.Join(", ", new[] { client.Address.Line1, client.Address.Line2, client.Address.City, client.Address.State, client.Address.PostalCode }
@@ -150,7 +164,12 @@ public sealed class SlipService
             WatermarkFor(weighment, printNumber, config.Slip),
             printNumber,
             format.Time(_recorder.Now),
-            await NameOfAsync(_session.UserId, cancellationToken).ConfigureAwait(false));
+            await NameOfAsync(_session.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            VehicleType = vehicleType?.Name,
+            Source = source?.Name,
+            Destination = destination?.Name,
+        };
     }
 
     /// <summary>

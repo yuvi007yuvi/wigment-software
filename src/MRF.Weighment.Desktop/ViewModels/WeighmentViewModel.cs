@@ -36,6 +36,11 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         _slips = slips;
         Live = live;
         Live.Updated += (_, _) => RecalculateSummary();
+        Localizer.Instance.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(MethodLabel));
+            OnPropertyChanged(nameof(PartyLabel));
+        };
     }
 
     public LiveWeightViewModel Live { get; }
@@ -69,7 +74,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
     public bool IsTwoPass => !IsSinglePass;
 
-    public string MethodLabel => IsSinglePass ? "Single pass · tare from vehicle master" : "Two pass · first and second weight";
+    public string MethodLabel => Localizer.Instance[IsSinglePass ? "MethodSingle" : "MethodTwo"];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PartyLabel))]
@@ -127,7 +132,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
     public bool HasLastCompleted => LastCompletedId is not null && CanPrint;
 
-    public string PartyLabel => Direction == WeighmentDirection.Inward ? "SUPPLIER" : "CUSTOMER";
+    public string PartyLabel => Localizer.Instance[Direction == WeighmentDirection.Inward ? "Supplier" : "Customer"].ToUpper(CultureInfo.CurrentCulture);
 
     public async Task LoadAsync(SiteContext site)
     {

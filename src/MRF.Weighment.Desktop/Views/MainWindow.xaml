@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:MRF.Weighment.Desktop.Views"
         xmlns:vm="clr-namespace:MRF.Weighment.Desktop.ViewModels"
+        xmlns:services="clr-namespace:MRF.Weighment.Desktop.Services"
         Title="{Binding Title}"
         Width="1366" Height="800" MinWidth="1100" MinHeight="680"
         Background="{StaticResource Slate50}"
@@ -101,6 +102,13 @@
         <!-- Footer: collapse + logout -->
         <Border DockPanel.Dock="Bottom" Background="#66FFFFFF" BorderBrush="#CCBBF7D0" BorderThickness="0,1,0,0" Padding="8">
           <StackPanel>
+            <Button Command="{Binding ToggleLanguageCommand}" Margin="0,0,0,6" Padding="6,4" MinHeight="28" FontSize="12" AutomationProperties.Name="Language" ToolTip="English / हिन्दी">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE774;" VerticalAlignment="Center" />
+                <TextBlock Text="{services:Tr LanguageButton}" Margin="6,0,0,0" FontWeight="Bold"
+                           Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource InverseBoolToVisibility}}" />
+              </StackPanel>
+            </Button>
             <Button Command="{Binding ToggleSidebarCommand}" Margin="0,0,0,6" Padding="6,4" MinHeight="28" FontSize="11"
                     ToolTip="Collapse or expand the menu">
               <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE700;" />
@@ -108,7 +116,7 @@
             <Button Style="{StaticResource DangerButton}" Command="{Binding SignOutCommand}" Padding="6,4" MinHeight="30" FontSize="12">
               <StackPanel Orientation="Horizontal">
                 <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7E8;" VerticalAlignment="Center" />
-                <TextBlock Text="Logout" Margin="6,0,0,0" FontWeight="Bold"
+                <TextBlock Text="{services:Tr Logout}" Margin="6,0,0,0" FontWeight="Bold"
                            Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource InverseBoolToVisibility}}" />
               </StackPanel>
             </Button>
@@ -179,15 +187,15 @@
             <TextBlock AutomationProperties.AutomationId="WeighbridgeStatus" FontSize="11" FontWeight="SemiBold">
               <TextBlock.Style>
                 <Style TargetType="TextBlock">
-                  <Setter Property="Text" Value="Weighbridge Disconnected" />
+                  <Setter Property="Text" Value="{services:Tr WeighbridgeDisconnected}" />
                   <Setter Property="Foreground" Value="{StaticResource Red600}" />
                   <Style.Triggers>
                     <DataTrigger Binding="{Binding IsReceiving}" Value="True">
-                      <Setter Property="Text" Value="Weighbridge Connected" />
+                      <Setter Property="Text" Value="{services:Tr WeighbridgeConnected}" />
                       <Setter Property="Foreground" Value="{StaticResource Green700}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                      <Setter Property="Text" Value="No weighbridge configured (manual entry)" />
+                      <Setter Property="Text" Value="{services:Tr NoWeighbridge}" />
                       <Setter Property="Foreground" Value="{StaticResource Slate500}" />
                     </DataTrigger>
                   </Style.Triggers>
@@ -197,7 +205,7 @@
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse Style="{StaticResource Dot}" Fill="{StaticResource Amber500}" />
-            <TextBlock Text="{Binding SyncStatus}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Amber700}" />
+            <TextBlock Text="{services:Tr CloudNotConfigured}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Amber700}" />
             <TextBlock Text="{Binding ErrorMessage}" Margin="16,0,0,0" FontSize="11" Foreground="{StaticResource Red600}" />
           </StackPanel>
         </DockPanel>

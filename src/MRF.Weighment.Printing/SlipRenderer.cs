@@ -144,6 +144,17 @@ public sealed class SlipRenderer
 
                 Pair("Vehicle number", slip.VehicleNumber);
                 Pair("Material", slip.Material);
+                if (slip.VehicleType is not null)
+                {
+                    Pair("Vehicle type", slip.VehicleType);
+                }
+
+                if (slip.Source is not null || slip.Destination is not null)
+                {
+                    Pair("Source", slip.Source ?? "-");
+                    Pair("Destination", slip.Destination ?? "-");
+                }
+
                 if (slip.Template.ShowParty)
                 {
                     Pair(slip.PartyLabel, slip.PartyName ?? "-");
@@ -281,7 +292,22 @@ public sealed class SlipRenderer
             Line("Slip", slip.SlipNumber);
             Line("Type", slip.Direction);
             Line("Vehicle", slip.VehicleNumber);
+            if (slip.VehicleType is not null)
+            {
+                Line("V. type", slip.VehicleType);
+            }
+
             Line("Material", slip.Material);
+            if (slip.Source is not null)
+            {
+                Line("Source", slip.Source);
+            }
+
+            if (slip.Destination is not null)
+            {
+                Line("Dest.", slip.Destination);
+            }
+
             if (slip.Template.ShowParty)
             {
                 Line(slip.PartyLabel, slip.PartyName);

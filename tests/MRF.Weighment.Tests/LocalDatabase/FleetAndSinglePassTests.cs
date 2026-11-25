@@ -91,6 +91,9 @@ public class FleetAndSinglePassTests
         // And the slip says where the tare came from.
         var slip = await h.RunAsync<SlipService, SlipData>(s => s.PrepareAsync(result.Id));
         Assert.Equal("Stored tare", slip.Tare.CaptureMode);
+        Assert.Equal("TIPPER type", slip.VehicleType);
+        Assert.Equal("Ward 12", slip.Source);
+        Assert.Equal("MRF line 1", slip.Destination);
     }
 
     [Fact]

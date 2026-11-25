@@ -10,8 +10,32 @@ using MRF.Weighment.Domain.Security;
 
 namespace MRF.Weighment.Desktop.ViewModels;
 
-/// <summary>One entry in the sidebar. <see cref="Glyph"/> is a Segoe MDL2 Assets character.</summary>
-public sealed record NavItem(string Title, string Glyph, object Page, Func<Task>? OnOpen = null);
+/// <summary>
+/// One entry in the sidebar. <see cref="Key"/> is the localization key (and stays stable for
+/// automation); <see cref="Title"/> is the text in the current UI language. <see cref="Glyph"/> is a
+/// Segoe MDL2 Assets character.
+/// </summary>
+public sealed class NavItem : ObservableObject
+{
+    public NavItem(string key, string glyph, object page, Func<Task>? onOpen = null)
+    {
+        Key = key;
+        Glyph = glyph;
+        Page = page;
+        OnOpen = onOpen;
+        Localizer.Instance.PropertyChanged += (_, _) => OnPropertyChanged(nameof(Title));
+    }
+
+    public string Key { get; }
+
+    public string Title => Localizer.Instance[Key];
+
+    public string Glyph { get; }
+
+    public object Page { get; }
+
+    public Func<Task>? OnOpen { get; }
+}
 
 /// <summary>
 /// WeighT360Pro-style shell: sidebar navigation filtered by the user's permissions, breadcrumb
@@ -90,7 +114,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public object? CurrentPage => SelectedNav?.Page;
 
-    public string Breadcrumb => (SelectedNav?.Title ?? "Overview").ToUpperInvariant();
+    public string Breadcrumb => (SelectedNav?.Title ?? "Overview").ToUpper(CultureInfo.CurrentCulture);
 
     [ObservableProperty] private string _userName = string.Empty;
     [ObservableProperty] private string _userRole = string.Empty;
@@ -122,6 +146,17 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
+    private bool _languageChosenByUser;
+
+    /// <summary>WSMS-style language button: switches English ↔ Hindi for this session.</summary>
+    [RelayCommand]
+    private void ToggleLanguage()
+    {
+        _languageChosenByUser = true;
+        Localizer.Instance.Language = Localizer.Instance.Language == UiLanguage.English ? UiLanguage.Hindi : UiLanguage.English;
+        OnPropertyChanged(nameof(Breadcrumb));
+    }
+
     /// <summary>Loads site settings, builds the navigation for this user and loads each page. Call after every sign-in.</summary>
     public async Task LoadAsync()
     {
@@ -134,6 +169,11 @@ public sealed partial class MainViewModel : ViewModelBase
         {
             ErrorMessage = ex.Message;
             return;
+        }
+
+        if (!_languageChosenByUser)
+        {
+            Localizer.Instance.Language = Localizer.FromCode(_site.Configuration.General.Language);
         }
 
         SiteName = $"{_site.Site.Code} – {_site.Site.Name}";
@@ -177,8 +217,8 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         // Keep the user on the same page after a settings reload.
-        var keep = SelectedNav?.Title;
-        SelectedNav = NavItems.FirstOrDefault(n => n.Title == keep) ?? NavItems.FirstOrDefault();
+        var keep = SelectedNav?.Key;
+        SelectedNav = NavItems.FirstOrDefault(n => n.Key == keep) ?? NavItems.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -202,13 +242,13 @@ public sealed partial class MainViewModel : ViewModelBase
 
         if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
         {
-            NavItems.Add(new NavItem("Slip History", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
+            NavItems.Add(new NavItem("SlipHistory", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
         }
 
         if (p.Contains(Permission.ManageMasters))
         {
             NavItems.Add(new NavItem("Vehicles", "", Fleet.Vehicles, Fleet.Vehicles.LoadAsync));
-            NavItems.Add(new NavItem("Vehicle Types", "", Fleet.VehicleTypes, Fleet.VehicleTypes.LoadAsync));
+            NavItems.Add(new NavItem("VehicleTypes", "", Fleet.VehicleTypes, Fleet.VehicleTypes.LoadAsync));
             NavItems.Add(new NavItem("Materials", "", Masters, Masters.LoadAsync));
             NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync));
             NavItems.Add(new NavItem("Destinations", "", Fleet.Destinations, Fleet.Destinations.LoadAsync));
