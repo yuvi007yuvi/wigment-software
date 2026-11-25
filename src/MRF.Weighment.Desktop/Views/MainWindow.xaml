@@ -5,7 +5,15 @@
         Width="1280" Height="800" MinWidth="1024" MinHeight="680"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="12,8">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Sign out" Command="{Binding SignOutCommand}" />
+        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
     <StatusBar DockPanel.Dock="Bottom">
+      <StatusBarItem Content="{Binding UserStatus}" />
+      <Separator />
       <StatusBarItem Content="{Binding RegistrationStatus}" />
       <Separator />
       <StatusBarItem Content="{Binding SyncStatus}" />
@@ -13,9 +21,11 @@
       <StatusBarItem Content="{Binding BackupStatus}" />
     </StatusBar>
     <Grid>
-      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
-                 FontSize="20" Foreground="Gray"
-                 Text="Register this installation to begin." />
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock HorizontalAlignment="Center" FontSize="20" Foreground="Gray"
+                   Text="Weighment screens arrive in Phase 4." />
+        <TextBlock HorizontalAlignment="Center" Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+      </StackPanel>
     </Grid>
   </DockPanel>
 </Window>

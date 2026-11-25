@@ -19,7 +19,7 @@ Projects from the PRD's structure are added in the phase that first needs them. 
 | Project | Phase |
 |---|---|
 | ClientConfiguration (done; Application → ClientConfiguration → Domain) | 2 |
-| LocalDatabase (EF Core + SQLite, migrations), Security | 3 |
+| LocalDatabase (EF Core + SQLite, migrations), Security (done; both implement Application ports) | 3 |
 | Hardware (serial/TCP + simulator) | 5 |
 | Printing (QuestPDF) | 6 |
 | CloudSync (Supabase) | 7 |
@@ -60,9 +60,41 @@ Slip numbers come from `SlipNumberFormat`, for example `{PREFIX}/{YYYY}/{INST}/{
 - Storage and distribution format: strict JSON (`ConfigurationJson`). It carries a `schemaVersion`, writes enums as names and weights as exact kg decimals, and rejects unknown fields. A newer schema is refused rather than partially applied.
 - Client isolation: every query takes the session's ClientId. Another client's site or client record returns NotFound.
 
+## Local database (Phase 3)
+
+| Convention | Rule |
+|---|---|
+| Location | `<data directory>\weighment.db`. WAL journal mode, foreign keys on. |
+| Timestamps | Stored as UTC ticks (`INTEGER`), so they sort and compare correctly in SQLite. |
+| Weights | Stored as whole grams (`INTEGER`) and converted to and from the exact `Weight` type. |
+| Enums | Stored by **name**, so reordering an enum can never reinterpret old rows. |
+| Naming | snake_case tables and columns, matching the future Postgres schema. Owned value-object columns are prefixed with their navigation name, e.g. `address_line1`, `license_status`. |
+| Concurrency | `revision` is an optimistic concurrency token on clients, sites, installations, users, weighments and configuration profiles. |
+| Immutability | Triggers make `audit_entries` append-only and stop `weighment_transactions` from being deleted. `WeighmentDbContext` enforces the same rules in code. |
+| Configuration | One row per client in `configuration_profiles`, holding the canonical JSON document. |
+| Identity | `local_installation` has one row (`id = 1`, enforced by a CHECK constraint). It records which client, site and installation this database belongs to. |
+
+**Migrations.** Use the local `dotnet-ef` tool (pinned in `dotnet-tools.json`):
+
+```powershell
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/MRF.Weighment.LocalDatabase --startup-project src/MRF.Weighment.LocalDatabase --output-dir Migrations
+```
+
+The app applies pending migrations at startup. A test fails if the model has changes no migration captures.
+
+**Unit of work.** Each UI action runs in its own DI scope, which gives it one `DbContext`. A failed save clears that context, so a retry can't half-apply earlier changes.
+
+## Sign-in and users (Phase 3)
+
+- Passwords are hashed with PBKDF2-HMAC-SHA256: 600,000 iterations, a 16-byte random salt and a 32-byte hash, in the format `pbkdf2-sha256$iter$salt$hash`. A weaker stored hash is upgraded at the user's next successful sign-in.
+- Unknown usernames and wrong passwords produce the same message, and both run a password-hash check so the response time doesn't differ. Every attempt is audited. Failures by unknown users use the well-known `Unauthenticated` user id.
+- Lockout counters are per-installation security state. They don't bump the user's `revision` and are not synced.
+- **Effective permissions** = the role's override in the client's `SecuritySettings`, or else the default matrix. Super Admin users never exist locally.
+
 ## Data directory
 
-`%ProgramData%\MRF.Weighment\` holds the SQLite database (Phase 3), `logs\` (Serilog, daily rolling, 30 days kept) and backups (Phase 9).
+`%ProgramData%\MRF.Weighment\` holds the SQLite database `weighment.db`, `logs\` (Serilog, daily rolling, 30 days kept) and backups (Phase 9). Set the environment variable `MRF_WEIGHMENT_DATA_DIR` to use a different folder, for example for testing, so test data never mixes with a real installation.
 
 ## Security rules (all phases)
 

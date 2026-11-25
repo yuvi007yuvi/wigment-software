@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Credential hashing and other security primitives. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MRF.Weighment.Application\MRF.Weighment.Application.csproj" />
+  </ItemGroup>
+</Project>

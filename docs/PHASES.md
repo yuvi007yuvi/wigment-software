@@ -6,8 +6,8 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 |---|---|---|
 | 1 | Core application and architecture | **Done** (2026-11-25) |
 | 2 | Client and site management | **Done** (2026-11-25) |
-| 3 | Local database (EF Core + SQLite) and user management | Next |
-| 4 | Weighment operations (UI + persistence) | Pending |
+| 3 | Local database (EF Core + SQLite) and user management | **Done** (2026-11-25) |
+| 4 | Weighment operations (UI + persistence) | Next. Needs materials and supplier/customer masters |
 | 5 | Hardware integration | Pending. **Needs indicator brand/model/protocol specs** |
 | 6 | Slip generation and printing | Pending |
 | 7 | Cloud integration and synchronization (Supabase) | Pending. Needs a Supabase project |
@@ -57,3 +57,48 @@ Delivered:
 Not covered yet:
 - Installation registration flow and the user-facing admin screens. These need the local database (Phase 3) and cloud identity (Phase 7).
 - Hardware, printer, workflow, sync and backup settings sections. Each is added with its phase.
+
+## Phase 3: verification record (2026-11-25)
+
+- `dotnet build` succeeded with 0 warnings and 0 errors.
+- `dotnet test` ran 149 tests: 149 passed, 0 failed. That is 41 new tests.
+  - 28 of the new tests run against **real SQLite** (in-memory, with the real migration applied). They cover persistence, slip counters, triggers, concurrency, tenant isolation, sign-in and user management.
+  - One test fails if the EF model has changes that no migration captures.
+- **Desktop UI smoke test**, run through Windows UI Automation against a scratch data folder (`MRF_WEIGHMENT_DATA_DIR`), not `%ProgramData%`:
+  1. The first run showed **Set up this installation**. The form was filled in and accepted.
+  2. **Sign in** with a wrong password showed "Invalid username or password." The correct password opened the main window.
+  3. The main window status bar showed the user, role and site.
+  4. Restarting went straight to **Sign in**, because provisioning was persisted. **Exit** closed the app.
+  5. The application log had no warnings or errors.
+
+Delivered:
+- `MRF.Weighment.LocalDatabase` (EF Core 10.0.15 + SQLite):
+  - `WeighmentDbContext` and the `InitialCreate` migration.
+  - One repository class implementing every persistence port.
+  - Unit of work that clears pending changes after a failed save and maps concurrency and constraint failures to application errors.
+  - WAL journaling enabled at startup.
+- **Tamper protection:** SQLite triggers make `audit_entries` append-only and block deleting `weighment_transactions`. The DbContext enforces the same rules.
+- **Slip counters:** each counter is a row per site, installation and period. It is committed in the same transaction as the weighment, so an unsaved weighment never uses up a number. Periods follow the site's time zone, so the year rolls over at local midnight.
+- `MRF.Weighment.Security`: PBKDF2-HMAC-SHA256 password hashing.
+  - 600,000 iterations, a random salt per password, and constant-time comparison.
+  - The hash format records its parameters, and an older, weaker hash is upgraded when that user next signs in.
+- **Users:** a `User` entity with role and site restrictions, and lockout state that stays local to the installation.
+- **Security settings:** a client-wide `SecuritySettings` section covers password length, lockout and per-role permission overrides. It refuses to give platform permissions to any client role, and it refuses to remove the user-management rights a Client Admin needs.
+- **Use cases:**
+  - `AuthenticationService` handles sign-in and sign-out. Unknown users and wrong passwords give the same message, and every attempt is audited. It also enforces lockout, site restrictions and client/licence/installation status, and forces a password change when required.
+  - `UserManagementService` creates and edits users, resets passwords, and activates or deactivates accounts. Nobody can assign a role above their own, and nobody can demote or deactivate themselves.
+  - `InstallationProvisioningService` handles one-time first-run setup and loads the installation's identity at each startup.
+  - `SlipNumberAllocator` turns the site's slip settings, the site code and the installation code into the slip number.
+- **Desktop:**
+  - One shared composition root (`AddWeighmentApplication`).
+  - First-run setup, sign-in and forced password change windows.
+  - Each UI action runs in its own scope, i.e. its own unit of work.
+
+Decisions to revisit in Phase 7:
+- **Licence:** local provisioning records the licence as *Active, no end date, 1 installation*. Cloud registration will replace it with the licence the cloud issues.
+- **IDs:** client, site and installation ids are generated locally. Phase 7 registration must use cloud-assigned ids instead, which means provisioning from a registration package.
+
+Not covered yet:
+- User-management screens. The services exist and are tested; the screens come with the admin UI.
+- Encrypted storage of cloud credentials (Windows DPAPI). This is Phase 7, since no cloud credentials exist yet.
+- Permissions on the data folder (`%ProgramData%\MRF.Weighment`). The installer sets these in Phase 10.

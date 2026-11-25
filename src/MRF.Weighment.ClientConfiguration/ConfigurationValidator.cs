@@ -29,6 +29,7 @@ public static class ConfigurationValidator
         ValidateGeneral(configuration.General, issues);
         Capture(issues, "weighment", configuration.Weighment.EnsureValid);
         ValidateSlip(configuration.Slip, site, issues);
+        issues.AddRange(configuration.Security.Validate());
         return issues;
     }
 

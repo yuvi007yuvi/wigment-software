@@ -159,6 +159,14 @@ public sealed class InMemoryTenancyStore : IClientRepository, ISiteRepository, I
     public Task<int> CountActiveAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
         Task.FromResult(ActiveInstallations.GetValueOrDefault(siteId));
 
+    Task<Installation?> IInstallationRepository.FindAsync(Guid clientId, Guid installationId, CancellationToken cancellationToken) =>
+        Task.FromResult<Installation?>(null);
+
+    public Task<bool> CodeExistsAsync(Guid clientId, Guid siteId, string code, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
+    public void Add(Installation installation) => throw new NotSupportedException();
+
     public Task<ClientConfigurationProfile?> GetAsync(Guid clientId, CancellationToken cancellationToken) =>
         Task.FromResult(Profiles.GetValueOrDefault(clientId));
 

@@ -3,13 +3,14 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <!-- Test-code relaxations: no ConfigureAwait, public test types, underscore test names. -->
-    <NoWarn>$(NoWarn);CA2007;CA1515;CA1707;CA1861</NoWarn>
+    <NoWarn>$(NoWarn);CA2007;CA1515;CA1707;CA1861;CA1849;CA2000</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,5 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MRF.Weighment.Domain\MRF.Weighment.Domain.csproj" />
     <ProjectReference Include="..\..\src\MRF.Weighment.Application\MRF.Weighment.Application.csproj" />
+    <ProjectReference Include="..\..\src\MRF.Weighment.LocalDatabase\MRF.Weighment.LocalDatabase.csproj" />
+    <ProjectReference Include="..\..\src\MRF.Weighment.Security\MRF.Weighment.Security.csproj" />
   </ItemGroup>
 </Project>

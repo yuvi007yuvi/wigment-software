@@ -4,8 +4,13 @@ using System.Windows.Threading;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MRF.Weighment.Application;
+using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Security;
 using MRF.Weighment.Desktop.ViewModels;
 using MRF.Weighment.Desktop.Views;
+using MRF.Weighment.LocalDatabase;
+using MRF.Weighment.Security;
 using Serilog;
 
 namespace MRF.Weighment.Desktop;
@@ -14,15 +19,21 @@ public partial class App : System.Windows.Application
 {
     private IHost? _host;
 
-    /// <summary>Per-machine data folder: %ProgramData%\MRF.Weighment (database, logs, backups).</summary>
+    /// <summary>Overrides the data folder (testing, or a non-default install location).</summary>
+    public const string DataDirectoryVariable = "MRF_WEIGHMENT_DATA_DIR";
+
+    /// <summary>Per-machine data folder, default %ProgramData%\MRF.Weighment (database, logs, backups).</summary>
     public static string DataDirectory { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MRF.Weighment");
+        Environment.GetEnvironmentVariable(DataDirectoryVariable) is { Length: > 0 } custom
+            ? Path.GetFullPath(custom)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MRF.Weighment");
+
+    public static string DatabasePath => Path.Combine(DataDirectory, "weighment.db");
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         Directory.CreateDirectory(DataDirectory);
-
         DispatcherUnhandledException += OnDispatcherUnhandledException;
 
         _host = Host.CreateDefaultBuilder(e.Args)
@@ -40,17 +51,61 @@ public partial class App : System.Windows.Application
             .ConfigureServices((context, services) =>
             {
                 services.Configure<ApplicationOptions>(context.Configuration.GetSection(ApplicationOptions.SectionName));
+                services.AddWeighmentApplication();
+                services.AddLocalDatabase(LocalDatabaseSetup.BuildConnectionString(DatabasePath));
+                services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+
+                services.AddTransient<SetupViewModel>();
+                services.AddTransient<SetupWindow>();
+                services.AddTransient<LoginViewModel>();
+                services.AddTransient<LoginWindow>();
+                services.AddTransient<ChangePasswordViewModel>();
+                services.AddTransient<ChangePasswordWindow>();
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<MainWindow>();
             })
             .Build();
 
         await _host.StartAsync().ConfigureAwait(true);
-        Log.Information("MRF Weighment started. Data directory: {DataDirectory}", DataDirectory);
+        Log.Information("MRF Weighment starting. Data directory: {DataDirectory}", DataDirectory);
 
-        var window = _host.Services.GetRequiredService<MainWindow>();
-        MainWindow = window;
-        window.Show();
+        if (!await InitializeDatabaseAsync().ConfigureAwait(true))
+        {
+            Shutdown(1);
+            return;
+        }
+
+        var session = _host.Services.GetRequiredService<SessionState>();
+        if (!session.IsProvisioned && _host.Services.GetRequiredService<SetupWindow>().ShowDialog() != true)
+        {
+            Shutdown();
+            return;
+        }
+
+        if (!SignIn())
+        {
+            Shutdown();
+            return;
+        }
+
+        var main = _host.Services.GetRequiredService<MainWindow>();
+        var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
+        mainViewModel.SignedOut += (_, _) =>
+        {
+            main.Hide();
+            if (SignIn())
+            {
+                main.Show();
+            }
+            else
+            {
+                Shutdown();
+            }
+        };
+        main.Closed += (_, _) => Shutdown();
+        MainWindow = main;
+        await mainViewModel.LoadSiteAsync().ConfigureAwait(true);
+        main.Show();
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -65,10 +120,56 @@ public partial class App : System.Windows.Application
         base.OnExit(e);
     }
 
+    private async Task<bool> InitializeDatabaseAsync()
+    {
+        try
+        {
+            await using var scope = _host!.Services.CreateAsyncScope();
+            await LocalDatabaseSetup.InitializeAsync(scope.ServiceProvider.GetRequiredService<WeighmentDbContext>()).ConfigureAwait(true);
+            var provisioned = await scope.ServiceProvider.GetRequiredService<InstallationProvisioningService>().LoadExistingAsync().ConfigureAwait(true);
+            Log.Information("Local database ready at {DatabasePath}. Provisioned: {Provisioned}", DatabasePath, provisioned);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "Local database could not be opened or migrated");
+            MessageBox.Show(
+                "The local database could not be opened. The application cannot start.\n\n" + ex.Message,
+                "MRF Weighment",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return false;
+        }
+    }
+
+    /// <summary>Shows sign-in (and a forced password change if required). False if the user gives up.</summary>
+    private bool SignIn()
+    {
+        var services = _host!.Services;
+        while (true)
+        {
+            if (services.GetRequiredService<LoginWindow>().ShowDialog() != true)
+            {
+                return false;
+            }
+
+            var session = services.GetRequiredService<SessionState>();
+            if (!session.User.MustChangePassword
+                || services.GetRequiredService<ChangePasswordWindow>().ShowDialog() == true)
+            {
+                return true;
+            }
+
+            // Password change was cancelled: do not let the user in with the temporary password.
+            using var scope = services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<AuthenticationService>().SignOutAsync().GetAwaiter().GetResult();
+        }
+    }
+
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Error(e.Exception, "Unhandled UI exception");
-        System.Windows.MessageBox.Show(
+        MessageBox.Show(
             "An unexpected error occurred. Details were written to the log.\n\n" + e.Exception.Message,
             "MRF Weighment",
             MessageBoxButton.OK,

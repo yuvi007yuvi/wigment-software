@@ -58,13 +58,29 @@ public sealed class ChangeRecorder
         string? previous,
         string? current,
         string? reason,
-        DateTimeOffset atUtc)
+        DateTimeOffset atUtc) =>
+        RecordAs(_session.UserId, action, clientId, siteId, entityType, entityId, revision, previous, current, reason, atUtc);
+
+    /// <summary>Records a change on behalf of an explicit user (sign-in, provisioning) rather than the session user.</summary>
+    public void RecordAs(
+        Guid userId,
+        AuditAction action,
+        Guid clientId,
+        Guid? siteId,
+        string entityType,
+        Guid entityId,
+        int revision,
+        string? previous,
+        string? current,
+        string? reason,
+        DateTimeOffset atUtc,
+        bool enqueueSync = true)
     {
         _audit.Add(new AuditEntry(
             Entity.NewId(),
             clientId,
             siteId,
-            _session.UserId,
+            userId,
             atUtc,
             action,
             entityType,
@@ -72,6 +88,11 @@ public sealed class ChangeRecorder
             previous,
             current,
             reason));
+
+        if (!enqueueSync)
+        {
+            return;
+        }
 
         _outbox.Enqueue(new SyncOutboxItem(
             Entity.NewId(),

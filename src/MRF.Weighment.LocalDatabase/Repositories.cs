@@ -1,0 +1,196 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Errors;
+using MRF.Weighment.ClientConfiguration;
+using MRF.Weighment.Domain.Auditing;
+using MRF.Weighment.Domain.Common;
+using MRF.Weighment.Domain.Security;
+using MRF.Weighment.Domain.Slips;
+using MRF.Weighment.Domain.Tenancy;
+using MRF.Weighment.Domain.Weighing;
+
+namespace MRF.Weighment.LocalDatabase;
+
+/// <summary>
+/// All repository ports over one <see cref="WeighmentDbContext"/>. Every query filters by the
+/// client (and site where relevant) passed in, so data of another tenant is never returned.
+/// </summary>
+public sealed class LocalRepositories :
+    IClientRepository,
+    ISiteRepository,
+    IInstallationRepository,
+    IUserRepository,
+    IWeighmentRepository,
+    ISlipCounterRepository,
+    IConfigurationRepository,
+    IInstallationIdentityStore,
+    IAuditLog,
+    ISyncOutbox,
+    IUnitOfWork
+{
+    private readonly WeighmentDbContext _db;
+    private readonly IClock _clock;
+
+    public LocalRepositories(WeighmentDbContext db, IClock clock)
+    {
+        _db = db;
+        _clock = clock;
+    }
+
+    // Clients
+    Task<Client?> IClientRepository.FindAsync(Guid clientId, CancellationToken cancellationToken) =>
+        _db.Clients.FirstOrDefaultAsync(c => c.Id == clientId, cancellationToken);
+
+    Task<bool> IClientRepository.CodeExistsAsync(string code, CancellationToken cancellationToken) =>
+        _db.Clients.AnyAsync(c => c.Code == code, cancellationToken);
+
+    public void Add(Client client) => _db.Clients.Add(client);
+
+    // Sites
+    Task<Site?> ISiteRepository.FindAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        _db.Sites.FirstOrDefaultAsync(s => s.Id == siteId && s.ClientId == clientId, cancellationToken);
+
+    async Task<IReadOnlyList<Site>> ISiteRepository.ListAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Sites.Where(s => s.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    Task<bool> ISiteRepository.CodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken) =>
+        _db.Sites.AnyAsync(s => s.ClientId == clientId && s.Code == code, cancellationToken);
+
+    public void Add(Site site) => _db.Sites.Add(site);
+
+    // Installations
+    Task<int> IInstallationRepository.CountActiveAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        _db.Installations.CountAsync(i => i.ClientId == clientId && i.SiteId == siteId && i.Status == InstallationStatus.Active, cancellationToken);
+
+    Task<Installation?> IInstallationRepository.FindAsync(Guid clientId, Guid installationId, CancellationToken cancellationToken) =>
+        _db.Installations.FirstOrDefaultAsync(i => i.Id == installationId && i.ClientId == clientId, cancellationToken);
+
+    Task<bool> IInstallationRepository.CodeExistsAsync(Guid clientId, Guid siteId, string code, CancellationToken cancellationToken) =>
+        _db.Installations.AnyAsync(i => i.ClientId == clientId && i.SiteId == siteId && i.Code == code, cancellationToken);
+
+    public void Add(Installation installation) => _db.Installations.Add(installation);
+
+    // Users
+    Task<User?> IUserRepository.FindByUsernameAsync(Guid clientId, string normalizedUsername, CancellationToken cancellationToken) =>
+        _db.Users.FirstOrDefaultAsync(u => u.ClientId == clientId && u.Username == normalizedUsername, cancellationToken);
+
+    Task<User?> IUserRepository.FindAsync(Guid clientId, Guid userId, CancellationToken cancellationToken) =>
+        _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.ClientId == clientId, cancellationToken);
+
+    async Task<IReadOnlyList<User>> IUserRepository.ListAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Users.Where(u => u.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(User user) => _db.Users.Add(user);
+
+    // Weighments
+    Task<WeighmentTransaction?> IWeighmentRepository.FindAsync(Guid clientId, Guid siteId, Guid id, CancellationToken cancellationToken) =>
+        _db.WeighmentTransactions.FirstOrDefaultAsync(t => t.Id == id && t.ClientId == clientId && t.SiteId == siteId, cancellationToken);
+
+    Task<bool> IWeighmentRepository.HasOpenWeighmentAsync(Guid clientId, Guid siteId, VehicleNumber vehicle, CancellationToken cancellationToken) =>
+        _db.WeighmentTransactions.AnyAsync(
+            t => t.ClientId == clientId && t.SiteId == siteId && t.Status == WeighmentStatus.Open && t.VehicleNumber == vehicle,
+            cancellationToken);
+
+    public void Add(WeighmentTransaction transaction) => _db.WeighmentTransactions.Add(transaction);
+
+    // Slip counters
+    public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)
+    {
+        var local = _db.SlipCounters.Local.FirstOrDefault(c => c.SiteId == siteId && c.InstallationId == installationId && c.PeriodKey == periodKey);
+        if (local is not null)
+        {
+            return local;
+        }
+
+        var counter = await _db.SlipCounters
+            .FirstOrDefaultAsync(c => c.SiteId == siteId && c.InstallationId == installationId && c.PeriodKey == periodKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (counter is null)
+        {
+            counter = SlipCounter.Create(Entity.NewId(), siteId, installationId, periodKey);
+            _db.SlipCounters.Add(counter);
+        }
+
+        return counter;
+    }
+
+    // Configuration
+    async Task<ClientConfigurationProfile?> IConfigurationRepository.GetAsync(Guid clientId, CancellationToken cancellationToken)
+    {
+        var record = _db.ConfigurationProfiles.Local.FirstOrDefault(c => c.ClientId == clientId)
+            ?? await _db.ConfigurationProfiles.FirstOrDefaultAsync(c => c.ClientId == clientId, cancellationToken).ConfigureAwait(false);
+        return record is null ? null : ConfigurationJson.Deserialize(record.Json);
+    }
+
+    public void Save(ClientConfigurationProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var record = _db.ConfigurationProfiles.Local.FirstOrDefault(c => c.ClientId == profile.ClientId)
+            ?? _db.ConfigurationProfiles.FirstOrDefault(c => c.ClientId == profile.ClientId);
+
+        if (record is null)
+        {
+            record = new ConfigurationProfileRecord { ClientId = profile.ClientId };
+            _db.ConfigurationProfiles.Add(record);
+        }
+
+        record.Revision = profile.Revision;
+        record.Json = ConfigurationJson.Serialize(profile);
+        record.UpdatedAtUtc = _clock.UtcNow;
+    }
+
+    // Installation identity
+    async Task<InstallationIdentity?> IInstallationIdentityStore.GetAsync(CancellationToken cancellationToken)
+    {
+        var record = await _db.LocalInstallation.AsNoTracking()
+            .FirstOrDefaultAsync(l => l.Id == LocalInstallationRecord.SingletonId, cancellationToken)
+            .ConfigureAwait(false);
+        return record is null ? null : new InstallationIdentity(record.ClientId, record.SiteId, record.InstallationId, record.ProvisionedAtUtc);
+    }
+
+    public void Set(InstallationIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        _db.LocalInstallation.Add(new LocalInstallationRecord
+        {
+            ClientId = identity.ClientId,
+            SiteId = identity.SiteId,
+            InstallationId = identity.InstallationId,
+            ProvisionedAtUtc = identity.ProvisionedAtUtc,
+        });
+    }
+
+    // Audit and outbox
+    public void Add(AuditEntry entry) => _db.AuditEntries.Add(entry);
+
+    public void Enqueue(SyncOutboxItem item) => _db.SyncOutbox.Add(item);
+
+    // Unit of work
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            Discard();
+            throw new ConcurrencyException("The record was changed by another operation. Reload and try again.", ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 } sqlite)
+        {
+            Discard();
+            throw new DomainException("storage.constraint", "The change conflicts with existing data: " + sqlite.Message);
+        }
+        catch
+        {
+            Discard();
+            throw;
+        }
+    }
+
+    /// <summary>After a failed save, drop pending changes so a retry cannot half-apply them.</summary>
+    private void Discard() => _db.ChangeTracker.Clear();
+}

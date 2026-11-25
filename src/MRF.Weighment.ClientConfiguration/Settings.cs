@@ -46,6 +46,9 @@ public sealed record ConfigurationSections
     public WeighmentRules Weighment { get; init; } = new();
 
     public SlipSettings Slip { get; init; } = new();
+
+    /// <summary>Client-wide only; sites cannot override security.</summary>
+    public SecuritySettings Security { get; init; } = new();
 }
 
 /// <summary>
@@ -108,7 +111,8 @@ public sealed record ClientConfigurationProfile
             Revision,
             site?.General ?? Defaults.General,
             site?.Weighment ?? Defaults.Weighment,
-            site?.Slip ?? Defaults.Slip);
+            site?.Slip ?? Defaults.Slip,
+            Defaults.Security);
     }
 }
 
@@ -119,4 +123,5 @@ public sealed record EffectiveConfiguration(
     int ProfileRevision,
     GeneralSettings General,
     WeighmentRules Weighment,
-    SlipSettings Slip);
+    SlipSettings Slip,
+    SecuritySettings Security);

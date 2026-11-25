@@ -28,6 +28,12 @@ public enum AuditAction
     SiteActivationChanged,
     InstallationRegistered,
     InstallationRevoked,
+    InstallationProvisioned,
+    UserCreated,
+    UserUpdated,
+    UserActivationChanged,
+    UserPasswordChanged,
+    UserPasswordReset,
 }
 
 /// <summary>
