@@ -24,6 +24,7 @@ namespace MRF.Weighment.LocalDatabase;
 /// </summary>
 public sealed class WeighmentDbContext : DbContext
 {
+
     public WeighmentDbContext(DbContextOptions<WeighmentDbContext> options)
         : base(options)
     {
@@ -62,6 +63,12 @@ public sealed class WeighmentDbContext : DbContext
     public DbSet<ConfigurationProfileRecord> ConfigurationProfiles => Set<ConfigurationProfileRecord>();
 
     public DbSet<LocalInstallationRecord> LocalInstallation => Set<LocalInstallationRecord>();
+
+    public DbSet<SyncStatusRecord> SyncStatus => Set<SyncStatusRecord>();
+
+    public DbSet<SyncConflictRecord> SyncConflicts => Set<SyncConflictRecord>();
+
+    public DbSet<SyncDeliveryRecord> SyncDeliveries => Set<SyncDeliveryRecord>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -334,6 +341,27 @@ public sealed class WeighmentDbContext : DbContext
         outbox.Property(o => o.EntityType).HasMaxLength(64).IsRequired();
         outbox.HasIndex(o => o.EnqueuedAtUtc);
         outbox.HasIndex(o => new { o.EntityType, o.EntityId });
+
+        // Delivery state lives beside the outbox, which stays an unchanged, immutable record.
+        var deliveries = modelBuilder.Entity<SyncDeliveryRecord>();
+        deliveries.ToTable("sync_deliveries");
+        deliveries.HasKey(d => d.OutboxId);
+        deliveries.Property(d => d.OutboxId).ValueGeneratedNever();
+        deliveries.Property(d => d.LastError).HasMaxLength(500);
+        deliveries.HasIndex(d => d.NextAttemptAtUtc);
+        deliveries.HasOne<SyncOutboxItem>().WithOne().HasForeignKey<SyncDeliveryRecord>(d => d.OutboxId).OnDelete(DeleteBehavior.Cascade);
+
+        var syncStatus = modelBuilder.Entity<SyncStatusRecord>();
+        syncStatus.ToTable("sync_status", t => t.HasCheckConstraint("ck_sync_status_singleton", "id = 1"));
+        syncStatus.HasKey(s => s.Id);
+        syncStatus.Property(s => s.Id).ValueGeneratedNever();
+        syncStatus.Property(s => s.LastError).HasMaxLength(500);
+
+        var conflicts = modelBuilder.Entity<SyncConflictRecord>();
+        conflicts.ToTable("sync_conflicts");
+        conflicts.HasKey(c => c.Id);
+        conflicts.Property(c => c.EntityType).HasMaxLength(64).IsRequired();
+        conflicts.Property(c => c.Detail).HasMaxLength(500);
 
         var config = modelBuilder.Entity<ConfigurationProfileRecord>();
         config.ToTable("configuration_profiles");

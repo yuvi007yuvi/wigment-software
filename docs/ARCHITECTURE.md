@@ -127,3 +127,10 @@ transport (Serial | TCP | Simulator) → FrameSplitter → RegexFrameParser → 
 
 - The Supabase service-role key is never shipped in the desktop app. The desktop uses an installation-scoped identity with RLS-restricted access (Phase 7).
 - The desktop app never deletes verified transactions. Cancellation is a status change with a mandatory reason and an audit entry.
+
+## Cloud sync (Phase 7)
+
+- **The cloud is a document store, not a copy of the local schema.** `w360.documents` holds one JSON snapshot per (client, entity type, id) with its revision. The local schema can then evolve without cloud migrations for every column.
+- **Trust comes from the token.** RPCs read `client_id`, `site_id` and `installation_id` from the installation's JWT `app_metadata`, which only the Super Admin can set. The desktop never holds the service-role key.
+- **Revision decides.** A higher revision is applied (the old one goes to history). The same revision and hash is a duplicate. Anything else is a conflict, kept for review and never overwritten.
+- **Delivery state is separate.** Delivery state for the outbox is kept in `sync_deliveries`, so the outbox table, which every business transaction writes, keeps its original shape.

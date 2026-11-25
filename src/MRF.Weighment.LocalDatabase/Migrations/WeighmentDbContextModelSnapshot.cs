@@ -1068,6 +1068,110 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MRF.Weighment.LocalDatabase.SyncConflictRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("detail");
+
+                    b.Property<long>("DetectedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("detected_at_utc");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entity_type");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sync_conflicts");
+
+                    b.ToTable("sync_conflicts", (string)null);
+                });
+
+            modelBuilder.Entity("MRF.Weighment.LocalDatabase.SyncDeliveryRecord", b =>
+                {
+                    b.Property<Guid>("OutboxId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("outbox_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_error");
+
+                    b.Property<long>("NextAttemptAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("next_attempt_at_utc");
+
+                    b.HasKey("OutboxId")
+                        .HasName("pk_sync_deliveries");
+
+                    b.HasIndex("NextAttemptAtUtc")
+                        .HasDatabaseName("ix_sync_deliveries_next_attempt_at_utc");
+
+                    b.ToTable("sync_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("MRF.Weighment.LocalDatabase.SyncStatusRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AuditWatermarkId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("audit_watermark_id");
+
+                    b.Property<long?>("AuditWatermarkUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("audit_watermark_utc");
+
+                    b.Property<int>("ConfigurationRevisionPulled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("configuration_revision_pulled");
+
+                    b.Property<long?>("LastAttemptUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_attempt_utc");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_error");
+
+                    b.Property<long?>("LastSuccessUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_success_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sync_status");
+
+                    b.ToTable("sync_status", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sync_status_singleton", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("MRF.Weighment.Domain.Masters.Destination", b =>
                 {
                     b.HasOne("MRF.Weighment.Domain.Tenancy.Client", null)
@@ -1443,6 +1547,16 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_configuration_profiles_clients_client_id");
+                });
+
+            modelBuilder.Entity("MRF.Weighment.LocalDatabase.SyncDeliveryRecord", b =>
+                {
+                    b.HasOne("MRF.Weighment.Application.Abstractions.SyncOutboxItem", null)
+                        .WithOne()
+                        .HasForeignKey("MRF.Weighment.LocalDatabase.SyncDeliveryRecord", "OutboxId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sync_deliveries_sync_outbox_outbox_id");
                 });
 #pragma warning restore 612, 618
         }

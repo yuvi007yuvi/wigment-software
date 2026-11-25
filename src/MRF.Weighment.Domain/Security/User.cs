@@ -8,6 +8,9 @@ public static class WellKnownUsers
 {
     /// <summary>Failed sign-in attempts for usernames that do not exist.</summary>
     public static readonly Guid Unauthenticated = new("00000000-0000-0000-0000-000000000001");
+
+    /// <summary>Changes applied by the cloud sync service (e.g. configuration received from the cloud).</summary>
+    public static readonly Guid CloudSync = new("00000000-0000-0000-0000-000000000002");
 }
 
 /// <summary>

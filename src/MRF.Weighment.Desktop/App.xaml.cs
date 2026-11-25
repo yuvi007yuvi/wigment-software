@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using MRF.Weighment.Application;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Security;
+using MRF.Weighment.CloudSync;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Desktop.ViewModels;
 using MRF.Weighment.Desktop.Views;
@@ -58,6 +59,10 @@ public partial class App : System.Windows.Application
                 services.AddLocalDatabase(LocalDatabaseSetup.BuildConnectionString(DatabasePath));
                 services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
                 services.AddWeighbridgeHardware();
+                services.AddCloudSync(
+                    Path.Combine(DataDirectory, "cloud.credentials"),
+                    typeof(App).Assembly.GetName().Version?.ToString() ?? "0.0.0");
+                services.AddSingleton<CloudSyncViewModel>();
                 services.AddSingleton<LiveWeightViewModel>();
                 services.AddSingleton(_ => new SlipRenderer(
                     context.Configuration.GetValue<QuestPdfLicense?>("Printing:QuestPdfLicense")
@@ -94,6 +99,9 @@ public partial class App : System.Windows.Application
         }
 
         var session = _host.Services.GetRequiredService<SessionState>();
+
+        // Background upload of the local outbox; does nothing until a cloud account is entered.
+        _host.Services.GetRequiredService<SyncEngine>().Start();
         if (!session.IsProvisioned && _host.Services.GetRequiredService<SetupWindow>().ShowDialog() != true)
         {
             Shutdown();

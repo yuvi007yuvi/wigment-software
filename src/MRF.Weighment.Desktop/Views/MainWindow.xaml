@@ -20,6 +20,7 @@
     <DataTemplate DataType="{x:Type vm:DestinationsPageViewModel}"><views:DestinationsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:WeighingSettingsViewModel}"><views:WeighingSettingsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:CloudSyncViewModel}"><views:CloudSyncView /></DataTemplate>
 
     <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
       <Setter Property="Margin" Value="8,1" />
@@ -204,8 +205,30 @@
             </TextBlock>
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Ellipse Style="{StaticResource Dot}" Fill="{StaticResource Amber500}" />
-            <TextBlock Text="{services:Tr CloudNotConfigured}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Amber700}" />
+            <Ellipse DataContext="{Binding Cloud}">
+              <Ellipse.Style>
+                <Style TargetType="Ellipse" BasedOn="{StaticResource Dot}">
+                  <Setter Property="Fill" Value="{StaticResource Amber500}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding State}" Value="Online"><Setter Property="Fill" Value="{StaticResource Green600}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="Offline"><Setter Property="Fill" Value="{StaticResource Red600}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="NotAuthorized"><Setter Property="Fill" Value="{StaticResource Red600}" /></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Ellipse.Style>
+            </Ellipse>
+            <TextBlock AutomationProperties.AutomationId="CloudStatus" DataContext="{Binding Cloud}" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{StaticResource Amber700}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding State}" Value="Online"><Setter Property="Foreground" Value="{StaticResource Green700}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="Offline"><Setter Property="Foreground" Value="{StaticResource Red600}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="NotAuthorized"><Setter Property="Foreground" Value="{StaticResource Red600}" /></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
             <TextBlock Text="{Binding ErrorMessage}" Margin="16,0,0,0" FontSize="11" Foreground="{StaticResource Red600}" />
           </StackPanel>
         </DockPanel>

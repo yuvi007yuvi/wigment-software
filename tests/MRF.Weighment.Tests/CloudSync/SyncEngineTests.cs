@@ -1,0 +1,274 @@
+using System.Net.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Configuration;
+using MRF.Weighment.ClientConfiguration;
+using MRF.Weighment.CloudSync;
+using MRF.Weighment.Domain.Auditing;
+using MRF.Weighment.LocalDatabase;
+using MRF.Weighment.Tests.LocalDatabase;
+
+namespace MRF.Weighment.Tests.CloudSync;
+
+/// <summary>
+/// Sync engine against a real local SQLite database and a fake cloud. Nothing here talks to
+/// Supabase: the SQL functions themselves are not exercised by these tests.
+/// </summary>
+public class SyncEngineTests
+{
+    private static readonly CloudSettings Settings = new(new Uri("https://example.supabase.co"), "anon-key", "pc1@example.com", "pw");
+
+    private sealed class FakeCloud : ICloudSyncClient
+    {
+        public List<SyncDocument> Uploaded { get; } = [];
+
+        public Func<SyncDocument, SyncItemStatus> Decide { get; set; } = _ => SyncItemStatus.Applied;
+
+        public Exception? Fail { get; set; }
+
+        public PulledConfiguration? Configuration { get; set; }
+
+        public int Heartbeats { get; private set; }
+
+        public Task<IReadOnlyList<SyncItemResult>> UpsertAsync(IReadOnlyList<SyncDocument> documents, CancellationToken cancellationToken)
+        {
+            if (Fail is not null)
+            {
+                throw Fail;
+            }
+
+            Uploaded.AddRange(documents);
+            return Task.FromResult<IReadOnlyList<SyncItemResult>>(documents
+                .Select(d => new SyncItemResult(d.EntityType, d.EntityId, d.Revision, Decide(d), Decide(d) == SyncItemStatus.Applied ? null : "test"))
+                .ToList());
+        }
+
+        public Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken) =>
+            Task.FromResult(Configuration is { } c && c.Revision > knownRevision ? c : null);
+
+        public Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken)
+        {
+            Heartbeats++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class MemoryStore(CloudSettings? settings) : ICloudCredentialStore
+    {
+        public CloudSettings? Value { get; private set; } = settings;
+
+        public CloudSettings? Load() => Value;
+
+        public void Save(CloudSettings settings) => Value = settings;
+
+        public void Clear() => Value = null;
+    }
+
+    private static SyncEngine Engine(LocalDbHarness h, FakeCloud cloud, CloudSettings? settings = null) =>
+        new(h.Services.GetRequiredService<IServiceScopeFactory>(), new MemoryStore(settings ?? Settings), _ => cloud, TimeProvider.System, NullLogger<SyncEngine>.Instance, "test");
+
+    private static Task<int> OutboxCountAsync(LocalDbHarness h) =>
+        h.RunAsync<WeighmentDbContext, int>(db => db.SyncOutbox.CountAsync());
+
+    [Fact]
+    public async Task Without_cloud_account_nothing_is_sent_and_state_is_not_configured()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        await using var engine = new SyncEngine(h.Services.GetRequiredService<IServiceScopeFactory>(), new MemoryStore(null), _ => cloud, TimeProvider.System, NullLogger<SyncEngine>.Instance, "test");
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(CloudState.NotConfigured, snapshot.State);
+        Assert.Empty(cloud.Uploaded);
+        Assert.True(snapshot.Pending > 0);
+    }
+
+    [Fact]
+    public async Task Uploads_outbox_and_audit_then_clears_the_outbox_and_sends_nothing_twice()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var pending = await OutboxCountAsync(h);
+        var cloud = new FakeCloud();
+        await using var engine = Engine(h, cloud);
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(CloudState.Online, snapshot.State);
+        Assert.Equal(0, snapshot.Pending);
+        Assert.Equal(0, await OutboxCountAsync(h));
+        Assert.NotNull(snapshot.LastSuccessUtc);
+        Assert.Equal(1, cloud.Heartbeats);
+        Assert.True(pending > 0);
+        Assert.Contains(cloud.Uploaded, d => d.EntityType == "client");
+        Assert.Contains(cloud.Uploaded, d => d.EntityType == "site");
+        Assert.Contains(cloud.Uploaded, d => d.EntityType == "client_configuration");
+        Assert.Contains(cloud.Uploaded, d => d.EntityType == "audit_entry");
+        Assert.All(cloud.Uploaded, d => Assert.Equal(h.Session.ClientId, d.ClientId));
+        Assert.All(cloud.Uploaded, d => Assert.Equal(64, d.PayloadHash.Length));
+
+        // Secrets stay on the PC.
+        var user = Assert.Single(cloud.Uploaded, d => d.EntityType == "user");
+        var json = user.Payload.ToJsonString();
+        Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("admin", json, StringComparison.Ordinal);
+
+        var sent = cloud.Uploaded.Count;
+        await engine.SyncNowAsync();
+        Assert.Equal(sent, cloud.Uploaded.Count);
+    }
+
+    [Fact]
+    public async Task Several_changes_of_one_record_are_sent_once_with_the_latest_revision()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            var profile = await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync());
+            await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.UpdateDefaultsAsync(
+                profile.Defaults with { Weighment = profile.Defaults.Weighment with { AllowTareOverride = i % 2 == 0 } },
+                profile.Revision,
+                null));
+        }
+
+        var cloud = new FakeCloud();
+        await using var engine = Engine(h, cloud);
+        await engine.SyncNowAsync();
+
+        var config = Assert.Single(cloud.Uploaded, d => d.EntityType == "client_configuration");
+        Assert.Equal(4, config.Revision);
+        Assert.Equal(0, await OutboxCountAsync(h));
+    }
+
+    [Fact]
+    public async Task Conflict_is_recorded_locally_and_not_retried()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud { Decide = d => d.EntityType == "site" ? SyncItemStatus.Conflict : SyncItemStatus.Applied };
+        await using var engine = Engine(h, cloud);
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(1, snapshot.Conflicts);
+        Assert.Equal(0, snapshot.Pending);
+        var conflict = await h.RunAsync<WeighmentDbContext, SyncConflictRecord>(db => db.SyncConflicts.SingleAsync());
+        Assert.Equal("site", conflict.EntityType);
+        Assert.Equal(h.Session.SiteId, conflict.EntityId);
+    }
+
+    [Fact]
+    public async Task Rejected_item_stays_queued_with_backoff_and_is_not_resent_immediately()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud { Decide = d => d.EntityType == "installation" ? SyncItemStatus.Rejected : SyncItemStatus.Applied };
+        await using var engine = Engine(h, cloud);
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(1, snapshot.Pending);
+        var item = await h.RunAsync<WeighmentDbContext, SyncDeliveryRecord>(db => db.SyncDeliveries.SingleAsync());
+        Assert.Equal((await h.RunAsync<WeighmentDbContext, SyncOutboxItem>(db => db.SyncOutbox.SingleAsync())).Id, item.OutboxId);
+        Assert.Equal(1, item.Attempts);
+        Assert.Equal("test", item.LastError);
+        Assert.True(item.NextAttemptAtUtc > DateTimeOffset.UtcNow.AddSeconds(30));
+
+        var before = cloud.Uploaded.Count(d => d.EntityType == "installation");
+        await engine.SyncNowAsync();
+        Assert.Equal(before, cloud.Uploaded.Count(d => d.EntityType == "installation"));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(4, 8)]
+    [InlineData(50, 60)]
+    public void Item_backoff_doubles_up_to_one_hour(int attempts, int expectedMinutes) =>
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), SyncEngine.Backoff(attempts));
+
+    [Fact]
+    public async Task Network_failure_goes_offline_and_keeps_everything_queued()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var pending = await OutboxCountAsync(h);
+        var cloud = new FakeCloud { Fail = new HttpRequestException("No such host is known.") };
+        await using var engine = Engine(h, cloud);
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(CloudState.Offline, snapshot.State);
+        Assert.Equal(pending, snapshot.Pending);
+        Assert.Contains("No such host", snapshot.LastError, StringComparison.Ordinal);
+
+        cloud.Fail = null;
+        var recovered = await engine.SyncNowAsync();
+        Assert.Equal(CloudState.Online, recovered.State);
+        Assert.Equal(0, recovered.Pending);
+        Assert.Null(recovered.LastError);
+    }
+
+    [Fact]
+    public async Task Refused_installation_shows_not_authorised()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud { Fail = new CloudAuthorizationException("refused") };
+        await using var engine = Engine(h, cloud);
+
+        Assert.Equal(CloudState.NotAuthorized, (await engine.SyncNowAsync()).State);
+    }
+
+    [Fact]
+    public async Task Newer_configuration_from_the_cloud_is_applied_and_audited()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        await using var engine = Engine(h, cloud);
+        await engine.SyncNowAsync(); // upload local state first
+
+        var profile = await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync());
+        var cloudProfile = profile with
+        {
+            Revision = profile.Revision + 5,
+            Defaults = profile.Defaults with { Weighment = profile.Defaults.Weighment with { AllowTareOverride = !profile.Defaults.Weighment.AllowTareOverride } },
+        };
+        cloud.Configuration = new PulledConfiguration(cloudProfile.Revision, ConfigurationJson.Serialize(cloudProfile));
+
+        await engine.SyncNowAsync();
+
+        var applied = await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync());
+        Assert.Equal(cloudProfile.Revision, applied.Revision);
+        Assert.Equal(cloudProfile.Defaults.Weighment.AllowTareOverride, applied.Defaults.Weighment.AllowTareOverride);
+        Assert.True(await h.RunAsync<WeighmentDbContext, bool>(db => db.AuditEntries.AnyAsync(a => a.Action == AuditAction.ConfigurationChanged && a.Reason == "Received from cloud")));
+
+        // Applying it does not queue an upload back to the cloud.
+        Assert.Equal(0, await OutboxCountAsync(h));
+    }
+
+    [Fact]
+    public async Task Cloud_configuration_does_not_overwrite_local_changes_still_uploading()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var profile = await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync());
+        var cloud = new FakeCloud
+        {
+            Decide = d => d.EntityType == "client_configuration" ? SyncItemStatus.Rejected : SyncItemStatus.Applied,
+            Configuration = new PulledConfiguration(profile.Revision + 3, ConfigurationJson.Serialize(profile with { Revision = profile.Revision + 3 })),
+        };
+        await using var engine = Engine(h, cloud);
+
+        var snapshot = await engine.SyncNowAsync();
+
+        Assert.Equal(profile.Revision, (await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync())).Revision);
+        Assert.Equal(1, snapshot.Conflicts);
+    }
+}

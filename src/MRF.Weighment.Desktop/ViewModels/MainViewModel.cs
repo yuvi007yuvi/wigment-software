@@ -58,9 +58,11 @@ public sealed partial class MainViewModel : ViewModelBase
         HardwareSettingsViewModel hardware,
         WeighingSettingsViewModel weighingSettings,
         DiagnosticsViewModel diagnostics,
+        CloudSyncViewModel cloud,
         IServiceScopeFactory scopes)
         : base(scopes)
     {
+        Cloud = cloud;
         Diagnostics = diagnostics;
         Diagnostics.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         WeighingSettings = weighingSettings;
@@ -104,6 +106,8 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public DiagnosticsViewModel Diagnostics { get; }
 
+    public CloudSyncViewModel Cloud { get; }
+
     public LiveWeightViewModel Live { get; }
 
     public ObservableCollection<NavItem> NavItems { get; } = [];
@@ -122,7 +126,6 @@ public sealed partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _clientBadge = string.Empty;
     [ObservableProperty] private string _licenceBadge = string.Empty;
     [ObservableProperty] private string _siteName = string.Empty;
-    [ObservableProperty] private string _syncStatus = "Cloud sync not configured";
     [ObservableProperty] private bool _isSidebarCollapsed;
 
     // Kept for compatibility with earlier smoke tests and the status text.
@@ -214,6 +217,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ManageClientSettings))
         {
             WeighingSettings.Load(_site);
+            Cloud.Load();
         }
 
         // Keep the user on the same page after a settings reload.
@@ -257,6 +261,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ManageClientSettings))
         {
             NavItems.Add(new NavItem("Settings", "", WeighingSettings));
+            NavItems.Add(new NavItem("CloudSync", "", Cloud));
         }
 
         if (p.Contains(Permission.ConfigureHardware))

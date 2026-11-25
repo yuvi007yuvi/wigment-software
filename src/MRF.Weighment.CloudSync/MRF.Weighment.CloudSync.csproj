@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Cloud synchronization with Supabase: installation sign-in (restricted account, never the
+       service_role key), outbox upload with retries/idempotency/conflicts, configuration pull. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MRF.Weighment.LocalDatabase\MRF.Weighment.LocalDatabase.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MRF.Weighment.Tests" />
+  </ItemGroup>
+</Project>

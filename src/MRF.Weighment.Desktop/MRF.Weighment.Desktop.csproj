@@ -21,6 +21,7 @@
     <ProjectReference Include="..\MRF.Weighment.Security\MRF.Weighment.Security.csproj" />
     <ProjectReference Include="..\MRF.Weighment.Hardware\MRF.Weighment.Hardware.csproj" />
     <ProjectReference Include="..\MRF.Weighment.Printing\MRF.Weighment.Printing.csproj" />
+    <ProjectReference Include="..\MRF.Weighment.CloudSync\MRF.Weighment.CloudSync.csproj" />
   </ItemGroup>
 
   <ItemGroup>

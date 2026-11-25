@@ -353,3 +353,50 @@ Delivered (ported from `backend/scripts/weighbridge_agent.js`):
 1. ~~Weighbridge agent features~~ (done above).
 3. **Hindi/English UI switch** (WSMS has i18n).
 4. **Slip:** add vehicle type, source and destination lines.
+
+## Phase 7: cloud sync, verification record (2026-11-26)
+
+**Built and tested here:** 251/251 tests pass, with 0 warnings. **Not tested against a real Supabase project:** the SQL in `supabase/migrations/20261125000001_w360_sync.sql` has not been run anywhere yet, and no live upload has happened.
+
+Design:
+- **Separate `w360` schema.** It sits beside the live WSMS `public` tables and never touches them.
+  - A generic `w360.documents` table, keyed by (client_id, entity_type, entity_id), plus history, conflicts and heartbeats.
+  - RLS is on with no policies, so direct table access through the API is denied.
+- **Access only through `SECURITY DEFINER` RPCs:**
+  - `w360_sync_upsert`, `w360_pull_configuration`, `w360_heartbeat`.
+  - The tenant comes from the JWT `app_metadata` (role `installation`, client_id, site_id, installation_id), never from the request body.
+- **Each installation signs in with its own Supabase Auth account** (password grant, then refresh tokens).
+  - The desktop stores the URL, the anon/publishable key, the email and the password, encrypted with DPAPI (machine scope) in `cloud.credentials`.
+  - **Service-role keys** (`sb_secret_…`, or a JWT with `role: service_role`) and plain `http` are refused.
+
+Engine (`SyncEngine`, background loop every 30 s; **Sync now** wakes it):
+- **Outbox upload:**
+  - Queued changes are coalesced per record, and the current state is sent once with its revision and a SHA-256 payload hash.
+  - The cloud answers in one of four ways:
+    - **Applied or duplicate:** the item leaves the outbox. Re-sending is idempotent.
+    - **Conflict:** the cloud keeps both versions, and a local `sync_conflicts` row is shown in the status.
+    - **Rejected:** the item stays queued, with per-item backoff (1 min doubling to 1 h) in `sync_deliveries`.
+  - A change made during an upload stays queued.
+- **What stays on the PC:** users are sent without their password hash, and the client logo is not uploaded.
+- **Audit entries** upload in (time, id) order after a watermark.
+- **Configuration pull:** a newer cloud revision is applied locally and audited ("Received from cloud"). If local configuration changes are still uploading, the local version is kept and a conflict is recorded.
+- **Offline:** if the network fails, everything stays queued, and the loop backs off from 30 s up to 10 min.
+  - The status bar shows "Cloud Online (Synced hh:mm)", "Cloud Offline (N pending)" or "Cloud sign-in refused".
+- **Settings → Cloud Sync page:**
+  - Shows the client, site and installation ids that the Super Admin needs.
+  - Holds the credentials, with **Save & test**: settings are saved only if a sign-in and heartbeat succeed.
+  - Also has **Sync now** and **Remove account**.
+
+Local schema: the `AddSyncState` migration adds `sync_status`, `sync_conflicts` and `sync_deliveries`. `sync_outbox` is unchanged, and there is no table rebuild.
+
+Tests:
+- The engine is tested against real SQLite with a fake cloud: not configured, upload/clear/no resend, coalescing, conflict, rejection and backoff, offline then recovery, not authorised, config pull, and config conflict.
+- `SupabaseSyncClient` is tested against a stubbed HTTP handler: sign-in, bearer token, token reuse, refresh on 401, wrong password, 5xx.
+- Also covered: key validation, and a DPAPI round trip.
+
+**To go live (needs the user):** see `supabase/admin/README.md`.
+1. Run the SQL in the Supabase SQL Editor.
+2. Create one auth user per installation, and set its `app_metadata` to the ids shown on the Cloud Sync page.
+3. Enter the URL, the anon key, the email and the password on the cabin PC.
+
+**Not yet done:** a conflict review screen, importing the existing WSMS data, and a cloud monitoring dashboard.
