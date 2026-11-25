@@ -33,9 +33,12 @@ public sealed partial class MainViewModel : ViewModelBase
         FleetPagesViewModel fleet,
         HardwareSettingsViewModel hardware,
         WeighingSettingsViewModel weighingSettings,
+        DiagnosticsViewModel diagnostics,
         IServiceScopeFactory scopes)
         : base(scopes)
     {
+        Diagnostics = diagnostics;
+        Diagnostics.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         WeighingSettings = weighingSettings;
         WeighingSettings.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         ArgumentNullException.ThrowIfNull(options);
@@ -75,6 +78,8 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public WeighingSettingsViewModel WeighingSettings { get; }
 
+    public DiagnosticsViewModel Diagnostics { get; }
+
     public LiveWeightViewModel Live { get; }
 
     public ObservableCollection<NavItem> NavItems { get; } = [];
@@ -101,9 +106,14 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public string RegistrationStatus => $"Site: {SiteName}";
 
-    partial void OnSelectedNavChanged(NavItem? value)
+    partial void OnSelectedNavChanged(NavItem? oldValue, NavItem? newValue)
     {
-        if (value?.OnOpen is { } open)
+        if (oldValue?.Page == Diagnostics && newValue?.Page != Diagnostics)
+        {
+            Diagnostics.Close();
+        }
+
+        if (newValue?.OnOpen is { } open)
         {
             _ = open();
         }
@@ -158,6 +168,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ConfigureHardware))
         {
             Hardware.Load(_site);
+            Diagnostics.Load(_site);
         }
 
         if (p.Contains(Permission.ManageClientSettings))
@@ -211,6 +222,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ConfigureHardware))
         {
             NavItems.Add(new NavItem("Hardware", "", Hardware));
+            NavItems.Add(new NavItem("Diagnostics", "", Diagnostics, Diagnostics.OpenAsync));
         }
     }
 

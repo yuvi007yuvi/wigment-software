@@ -56,6 +56,11 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
     [ObservableProperty] private string _thresholdKg = "20";
     [ObservableProperty] private string _windowMs = "2000";
     [ObservableProperty] private string _minimumSamples = "4";
+    [ObservableProperty] private bool _dtrEnable = true;
+    [ObservableProperty] private bool _rtsEnable = true;
+    [ObservableProperty] private bool _reverseDigits;
+    [ObservableProperty] private string _pollCommand = string.Empty;
+    [ObservableProperty] private string _pollIntervalMs = "500";
     [ObservableProperty] private string? _lastResult;
 
     public bool IsSerial => Connection == IndicatorConnection.Serial;
@@ -91,6 +96,11 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
         ThresholdKg = h.Stability.ThresholdKg.ToString(CultureInfo.InvariantCulture);
         WindowMs = h.Stability.WindowMilliseconds.ToString(CultureInfo.InvariantCulture);
         MinimumSamples = h.Stability.MinimumSamples.ToString(CultureInfo.InvariantCulture);
+        DtrEnable = h.Serial.DtrEnable;
+        RtsEnable = h.Serial.RtsEnable;
+        ReverseDigits = h.Parser.ReverseDigits;
+        PollCommand = h.PollCommand;
+        PollIntervalMs = h.PollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture);
     }
 
     [RelayCommand]
@@ -103,7 +113,7 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
         }
 
         if (!TryInt(DataBits, out var dataBits) || !TryInt(TcpPort, out var tcpPort) || !TryInt(ImpliedDecimals, out var implied)
-            || !TryInt(WindowMs, out var window) || !TryInt(MinimumSamples, out var samples)
+            || !TryInt(WindowMs, out var window) || !TryInt(MinimumSamples, out var samples) || !TryInt(PollIntervalMs, out var pollInterval)
             || !decimal.TryParse(ThresholdKg, NumberStyles.Number, CultureInfo.InvariantCulture, out var threshold))
         {
             ErrorMessage = "Numeric fields must contain whole numbers (threshold: a decimal number).";
@@ -113,7 +123,9 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
         var settings = _loaded with
         {
             Connection = Connection,
-            Serial = new SerialSettings { PortName = PortName.Trim().ToUpperInvariant(), BaudRate = BaudRate, DataBits = dataBits, Parity = Parity, StopBits = StopBits },
+            Serial = new SerialSettings { PortName = PortName.Trim().ToUpperInvariant(), BaudRate = BaudRate, DataBits = dataBits, Parity = Parity, StopBits = StopBits, DtrEnable = DtrEnable, RtsEnable = RtsEnable },
+            PollCommand = PollCommand,
+            PollIntervalMilliseconds = pollInterval,
             Tcp = _loaded.Tcp with { Host = Host.Trim(), Port = tcpPort },
             Parser = new FrameParserSettings
             {
@@ -122,6 +134,7 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
                 StableStatusValues = StableValues.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 Unit = Unit,
                 ImpliedDecimals = implied,
+                ReverseDigits = ReverseDigits,
             },
             Stability = new StabilitySettings { Source = StabilitySource, ThresholdKg = threshold, WindowMilliseconds = window, MinimumSamples = samples },
         };
@@ -137,6 +150,17 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
             LastResult = "Hardware settings saved. The indicator connection has been restarted.";
             Saved?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>"First number in each frame", split on CR/LF/STX/ETX - works for many indicators (WSMS agent default).</summary>
+    [RelayCommand]
+    private void UseGenericFormat()
+    {
+        FrameTerminator = FrameParserSettings.AnyControlTerminator;
+        Pattern = FrameParserSettings.GenericPattern;
+        StableValues = string.Empty;
+        StabilitySource = StabilitySource.Software;
+        ImpliedDecimals = "0";
     }
 
     [RelayCommand]

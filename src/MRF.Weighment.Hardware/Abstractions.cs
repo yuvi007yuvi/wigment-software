@@ -40,7 +40,13 @@ public interface IIndicatorTransport : IAsyncDisposable
 
     /// <summary>Reads available bytes; returns 0 when the connection is closed.</summary>
     ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken);
+
+    /// <summary>Sends bytes to the indicator (poll/request commands).</summary>
+    ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken);
 }
+
+/// <summary>A chunk of raw bytes as received, for the diagnostics view (like the WSMS agent's raw log).</summary>
+public sealed record RawChunk(DateTimeOffset AtUtc, string Source, string Hex, string Printable);
 
 public interface IIndicatorTransportFactory
 {

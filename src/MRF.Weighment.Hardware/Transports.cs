@@ -26,13 +26,33 @@ public sealed class SerialIndicatorTransport : IIndicatorTransport
             Handshake = Handshake.None,
             Encoding = Encoding.Latin1,
             ReadTimeout = SerialPort.InfiniteTimeout,
+            WriteTimeout = 2000,
         };
-        _port.Open();
+
+        try
+        {
+            _port.Open();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new IOException($"{_settings.PortName} is in use by another program. Close any other weighbridge software, terminal program or a second copy of this application, then retry.", ex);
+        }
+        catch (FileNotFoundException ex)
+        {
+            throw new IOException($"{_settings.PortName} does not exist on this PC. Check Device Manager > Ports (COM & LPT) for the correct number.", ex);
+        }
+
+        // Many USB-serial cables/indicators only transmit once DTR/RTS are raised.
+        _port.DtrEnable = _settings.DtrEnable;
+        _port.RtsEnable = _settings.RtsEnable;
         return Task.CompletedTask;
     }
 
     public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
         (_port ?? throw new InvalidOperationException("Port is not open.")).BaseStream.ReadAsync(buffer, cancellationToken);
+
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) =>
+        (_port ?? throw new InvalidOperationException("Port is not open.")).BaseStream.WriteAsync(data, cancellationToken);
 
     public ValueTask DisposeAsync()
     {
@@ -93,6 +113,9 @@ public sealed class TcpIndicatorTransport : IIndicatorTransport
 
     public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
         (_stream ?? throw new InvalidOperationException("Not connected.")).ReadAsync(buffer, cancellationToken);
+
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) =>
+        (_stream ?? throw new InvalidOperationException("Not connected.")).WriteAsync(data, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

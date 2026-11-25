@@ -10,7 +10,7 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
 | 5 | Hardware integration | **Done with simulator** (2026-11-25). The production protocol for each client's indicator is **not yet validated**: it needs the brand, model and manual, and a captured sample |
 | 6 | Slip generation and printing | **Done** (2026-11-25). Physical printing not yet tried by a person |
-| 6b | WSMS (WeighT360Pro) parity: its UI look and weighing methods | **In progress.** Slices 1–2 (masters, single-pass method, WSMS look and screens) done |
+| 6b | WSMS (WeighT360Pro) parity: its UI look and weighing methods | **In progress.** Slices 1–3 done: masters, single-pass method, WSMS look and screens, cabin-agent indicator features. Remaining: Hindi/English, slip lines |
 | 7 | Cloud integration and synchronization (Supabase) | Pending. WSMS already uses Supabase, so the existing project can be reused |
 | 8 | Reports and analytics | Pending |
 | 9 | Security, audit and backup | Pending |
@@ -320,8 +320,36 @@ Delivered:
 - **Settings page:** weighing method, tare override, manual and automatic entry, and require-stable. Saved as a site override (Manage Client Settings permission).
 - **Branding:** product name `WeighT360Pro` (configurable in `appsettings.json`) and product logo. Client names and logos still come from the client record and configuration.
 
+### Slice 3: indicator features from the WSMS cabin agent (done)
+
+- `dotnet build` succeeded with 0 warnings. `dotnet test` ran 228 tests: 228 passed. That is 15 new tests. The full suite was run 4 times in a row, all green.
+- **UI check:** Diagnostics showed "Receiving · Simulator" and 8 rows of raw frames (text and hex). The app closed cleanly, and the log had no warnings.
+- **The COM scan was not run on a real port.** This PC has no COM ports, and scanning opens every serial port on the machine. The scanner is covered by tests with simulated ports instead: one streaming at 4800 baud, one in use, one in demand mode and one silent.
+
+Delivered (ported from `backend/scripts/weighbridge_agent.js`):
+- **Poll command** with an interval, for demand/print-mode indicators. The monitor sends it while connected, and a failed write triggers a reconnect.
+  - **Safety:** single-letter commands that could zero, tare, clear, hold or change the unit or mode (Z T C H K U N M, any case) are refused by validation and never used by the scanner.
+- **DTR/RTS** are raised by default and configurable. The agent learned that USB-serial cables often stay silent without them.
+- **Reversed digits** option, for indicators that send "=0021000" meaning 1200.
+- **Multiple frame terminators:** the terminator setting accepts alternatives separated by `|`. A preset splits on CR, LF, STX or ETX, like the agent does.
+- **Generic frame preset:** the first signed number in each frame.
+- **Clear port errors:** "COMx is in use by another program…" and "COMx does not exist on this PC…", as the agent explains them.
+- **Raw log:** the last 60 raw chunks (time, printable text, hex) are kept for the **Diagnostics** page.
+- **`ComPortScanner`:**
+  1. Listens on each port at 9600, 2400, 4800, 1200 and 19200 baud. A busy or missing port is reported once, not retried at every baud.
+  2. Picks the combination with the most readable weights.
+  3. If every port is silent, tries the agent's safe request commands.
+  4. **Use selected** saves the found port, baud and command with the generic frame format.
+  - The live connection is paused during a scan, because a port can only be opened once.
+- **Simulator demand mode** (answers only when polled), so the poll path is tested end to end.
+- **UI:**
+  - **Diagnostics** page: live raw data, plus Scan COM ports, Cancel and Use selected.
+  - **Hardware** page: DTR/RTS, reversed digits, poll command and interval, and a "Generic format" preset.
+
+**Not ported, deliberately:** the agent's *deep scan* (every baud × 6 serial formats × 4 DTR/RTS states × 3 flow-control modes × ~60 commands, which takes many minutes). It is the last-resort tool and can be added if the normal scan isn't enough in the field.
+
 ### Remaining slices
 
-1. **Weighbridge agent features from WSMS:** AUTO COM-port/baud scan, poll command (demand-mode indicators), DTR/RTS line control, reversed digits, and raw hex frame logging for diagnostics.
+1. ~~Weighbridge agent features~~ (done above).
 3. **Hindi/English UI switch** (WSMS has i18n).
 4. **Slip:** add vehicle type, source and destination lines.

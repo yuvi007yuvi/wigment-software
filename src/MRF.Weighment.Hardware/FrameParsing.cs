@@ -14,13 +14,14 @@ public sealed class FrameSplitter
 {
     public const int MaxFrameLength = 512;
 
-    private readonly string _terminator;
+    private readonly string[] _terminators;
     private readonly StringBuilder _buffer = new();
 
+    /// <param name="configuredTerminator">One terminator, or alternatives separated by '|' (escapes allowed).</param>
     public FrameSplitter(string configuredTerminator)
     {
-        _terminator = Unescape(configuredTerminator);
-        if (_terminator.Length == 0)
+        _terminators = (configuredTerminator ?? string.Empty).Split('|').Select(Unescape).ToArray();
+        if (_terminators.Any(t => t.Length == 0))
         {
             throw new ArgumentException("Frame terminator cannot be empty.", nameof(configuredTerminator));
         }
@@ -34,7 +35,20 @@ public sealed class FrameSplitter
         while (true)
         {
             var text = _buffer.ToString();
-            var index = text.IndexOf(_terminator, StringComparison.Ordinal);
+
+            // Earliest occurrence of any terminator.
+            var index = -1;
+            var length = 0;
+            foreach (var terminator in _terminators)
+            {
+                var at = text.IndexOf(terminator, StringComparison.Ordinal);
+                if (at >= 0 && (index < 0 || at < index))
+                {
+                    index = at;
+                    length = terminator.Length;
+                }
+            }
+
             if (index < 0)
             {
                 if (_buffer.Length > MaxFrameLength)
@@ -46,7 +60,7 @@ public sealed class FrameSplitter
             }
 
             var frame = Clean(text[..index]);
-            _buffer.Remove(0, index + _terminator.Length);
+            _buffer.Remove(0, index + length);
             if (frame.Length > 0 && frame.Length <= MaxFrameLength)
             {
                 frames.Add(frame);
@@ -117,6 +131,13 @@ public sealed class RegexFrameParser
         }
 
         var weightText = match.Groups["weight"].Value;
+        if (_settings.ReverseDigits)
+        {
+            var chars = weightText.ToCharArray();
+            Array.Reverse(chars);
+            weightText = new string(chars);
+        }
+
         if (!decimal.TryParse(weightText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
             return false;

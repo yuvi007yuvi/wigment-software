@@ -63,6 +63,12 @@ public sealed record SerialSettings
     public SerialParity Parity { get; init; } = SerialParity.None;
 
     public SerialStopBits StopBits { get; init; } = SerialStopBits.One;
+
+    /// <summary>Raise DTR after opening. Many USB-serial indicator cables send nothing without it.</summary>
+    public bool DtrEnable { get; init; } = true;
+
+    /// <summary>Raise RTS after opening.</summary>
+    public bool RtsEnable { get; init; } = true;
 }
 
 public sealed record TcpSettings
@@ -82,8 +88,20 @@ public sealed record TcpSettings
 /// </summary>
 public sealed record FrameParserSettings
 {
-    /// <summary>Character(s) ending each frame. Escapes \r, \n, \x02 and \x03 are accepted.</summary>
+    /// <summary>Generic pattern: the first (optionally signed) number in the frame. Works for many indicators.</summary>
+    public const string GenericPattern = @"(?<sign>[-+])?\s*(?<weight>\d+(?:\.\d+)?)";
+
+    /// <summary>Splits on any of CR, LF, STX or ETX, the usual indicator frame boundaries.</summary>
+    public const string AnyControlTerminator = "\\r|\\n|\\x02|\\x03";
+
+    /// <summary>
+    /// Character(s) ending each frame. Escapes \r, \n, \x02 and \x03 are accepted; several
+    /// alternatives may be given separated by '|' (e.g. "\r|\n|\x03").
+    /// </summary>
     public string FrameTerminator { get; init; } = "\\r\\n";
+
+    /// <summary>Some indicators send the digits backwards (e.g. "=0021000" for 1200). Reverses the weight digits.</summary>
+    public bool ReverseDigits { get; init; }
 
     /// <summary>
     /// Regex applied to each frame. Must contain a named group "weight" (digits, optional decimal
@@ -124,6 +142,20 @@ public sealed record HardwareSettings
     public FrameParserSettings Parser { get; init; } = new();
 
     public StabilitySettings Stability { get; init; } = new();
+
+    /// <summary>
+    /// For indicators in demand/print mode: text sent to request a reading (escapes \r \n \xNN).
+    /// Empty for indicators that stream continuously.
+    /// </summary>
+    public string PollCommand { get; init; } = string.Empty;
+
+    public int PollIntervalMilliseconds { get; init; } = 500;
+
+    /// <summary>
+    /// Single-character commands that could zero, tare, clear, hold or change units/mode on common
+    /// indicators. They are never sent automatically (learned from the WSMS cabin agent).
+    /// </summary>
+    public static readonly IReadOnlySet<char> UnsafeSingleCharCommands = new HashSet<char>("ZTCHKUNMztchkunm");
 
     /// <summary>Show "no data" if no valid frame arrives within this many seconds.</summary>
     public int NoDataTimeoutSeconds { get; init; } = 3;
@@ -202,6 +234,49 @@ public sealed record HardwareSettings
             {
                 yield return Issue("hardware.max_reading_age", "Maximum reading age must be between 200 and 10000 ms.");
             }
+
+            foreach (var issue in ValidatePoll())
+            {
+                yield return issue;
+            }
+        }
+    }
+
+    private IEnumerable<ConfigurationIssue> ValidatePoll()
+    {
+        if (string.IsNullOrEmpty(PollCommand))
+        {
+            yield break;
+        }
+
+        string command;
+        string? error = null;
+        try
+        {
+            command = Regex.Unescape(PollCommand);
+        }
+        catch (ArgumentException ex)
+        {
+            command = string.Empty;
+            error = ex.Message;
+        }
+
+        if (error is not null)
+        {
+            yield return Issue("hardware.poll_command", "The poll command has an invalid escape sequence: " + error);
+        }
+        else if (command.Length is 0 or > 16)
+        {
+            yield return Issue("hardware.poll_command", "The poll command must be 1 to 16 characters.");
+        }
+        else if (command.Length == 1 && UnsafeSingleCharCommands.Contains(command[0]))
+        {
+            yield return Issue("hardware.poll_unsafe", $"'{command}' could zero, tare or change the indicator's mode and is never sent automatically.");
+        }
+
+        if (PollIntervalMilliseconds is < 100 or > 10_000)
+        {
+            yield return Issue("hardware.poll_interval", "Poll interval must be between 100 and 10000 ms.");
         }
     }
 
@@ -227,9 +302,9 @@ public sealed record HardwareSettings
             yield return Issue("hardware.parser_weight_group", "The frame pattern must contain a named group (?<weight>…).");
         }
 
-        if (string.IsNullOrEmpty(Parser.FrameTerminator))
+        if (string.IsNullOrEmpty(Parser.FrameTerminator) || Parser.FrameTerminator.Split('|').Any(string.IsNullOrEmpty))
         {
-            yield return Issue("hardware.parser_terminator", "A frame terminator is required.");
+            yield return Issue("hardware.parser_terminator", "A frame terminator is required (alternatives separated by '|' cannot be empty).");
         }
 
         if (Parser.ImpliedDecimals is < 0 or > 4)

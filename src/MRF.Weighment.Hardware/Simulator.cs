@@ -31,6 +31,21 @@ public sealed class SimulatedWeighbridge
     /// <summary>Interval between frames sent by the simulated indicator.</summary>
     public TimeSpan FrameInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
+    /// <summary>
+    /// Demand mode: like indicators set to print/demand output, a frame is sent only after a
+    /// request is received. <see cref="AcceptedPoll"/> is the request it answers to.
+    /// </summary>
+    public bool DemandMode { get; set; }
+
+    public string AcceptedPoll { get; set; } = "P\r\n";
+
+    /// <summary>Requests received (for tests and diagnostics).</summary>
+    public int PollsReceived => Volatile.Read(ref _pollsReceived);
+
+    private int _pollsReceived;
+
+    internal void CountPoll() => Interlocked.Increment(ref _pollsReceived);
+
     public decimal TargetKilograms
     {
         get
@@ -93,6 +108,7 @@ public sealed class SimulatedWeighbridge
 public sealed class SimulatorTransport : IIndicatorTransport
 {
     private readonly SimulatedWeighbridge _weighbridge;
+    private readonly SemaphoreSlim _requests = new(0);
     private byte[] _pending = [];
     private int _offset;
 
@@ -101,15 +117,35 @@ public sealed class SimulatorTransport : IIndicatorTransport
         _weighbridge = weighbridge;
     }
 
-    public string Description => "Simulator";
+    public string Description => _weighbridge.DemandMode ? "Simulator (demand mode)" : "Simulator";
 
     public Task OpenAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        var text = Encoding.Latin1.GetString(data.Span);
+        _weighbridge.CountPoll();
+        if (text == _weighbridge.AcceptedPoll)
+        {
+            _requests.Release();
+        }
+
+        return ValueTask.CompletedTask;
+    }
 
     public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         if (_offset >= _pending.Length)
         {
-            await Task.Delay(_weighbridge.FrameInterval, cancellationToken).ConfigureAwait(false);
+            if (_weighbridge.DemandMode)
+            {
+                await _requests.WaitAsync(cancellationToken).ConfigureAwait(false); // silent until asked
+            }
+            else
+            {
+                await Task.Delay(_weighbridge.FrameInterval, cancellationToken).ConfigureAwait(false);
+            }
+
             _pending = Encoding.Latin1.GetBytes(_weighbridge.NextFrame() + "\r\n");
             _offset = 0;
         }
@@ -120,5 +156,9 @@ public sealed class SimulatorTransport : IIndicatorTransport
         return count;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _requests.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

@@ -211,24 +211,106 @@ public sealed partial class IndicatorMonitor : IAsyncDisposable
             TimeSpan.FromMilliseconds(250),
             TimeSpan.FromMilliseconds(250));
 
-        while (true)
+        var poller = StartPolling(transport, connection);
+        try
         {
-            int read;
-            try
+            while (true)
             {
-                read = await transport.ReadAsync(buffer, connection.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!stop.IsCancellationRequested)
-            {
-                throw new TimeoutException($"No data from {source} for {noDataTimeout.TotalSeconds * 3:0} s.");
-            }
+                int read;
+                try
+                {
+                    read = await transport.ReadAsync(buffer, connection.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+                {
+                    throw new TimeoutException($"No data from {source} for {noDataTimeout.TotalSeconds * 3:0} s.");
+                }
 
-            if (read == 0)
-            {
-                return;
-            }
+                if (read == 0)
+                {
+                    return;
+                }
 
-            foreach (var frame in splitter.Push(buffer.AsSpan(0, read)))
+                RecordRaw(source, buffer.AsSpan(0, read));
+                ProcessFrames(splitter, parser, stability, source, buffer.AsSpan(0, read), ref lastFrameTicks);
+            }
+        }
+        finally
+        {
+            await connection.CancelAsync().ConfigureAwait(false);
+            await poller.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The most recent raw chunks received (newest last), for the diagnostics view.</summary>
+    public IReadOnlyList<RawChunk> RecentRaw
+    {
+        get
+        {
+            lock (_raw)
+            {
+                return _raw.ToList();
+            }
+        }
+    }
+
+    private const int RawHistory = 60;
+    private readonly Queue<RawChunk> _raw = new();
+
+    private void RecordRaw(string source, ReadOnlySpan<byte> bytes)
+    {
+        var hex = Convert.ToHexString(bytes);
+        var spaced = string.Join(' ', Enumerable.Range(0, hex.Length / 2).Select(i => hex.Substring(i * 2, 2)));
+        var printable = new string(System.Text.Encoding.Latin1.GetString(bytes).Select(c => c is >= ' ' and <= '~' ? c : '.').ToArray());
+        lock (_raw)
+        {
+            _raw.Enqueue(new RawChunk(_time.GetUtcNow(), source, spaced, printable));
+            while (_raw.Count > RawHistory)
+            {
+                _raw.Dequeue();
+            }
+        }
+    }
+
+    /// <summary>Demand-mode indicators: send the configured request on an interval while connected.</summary>
+    private Task StartPolling(IIndicatorTransport transport, CancellationTokenSource connection)
+    {
+        if (string.IsNullOrEmpty(_settings.PollCommand))
+        {
+            return Task.CompletedTask;
+        }
+
+        var command = System.Text.Encoding.Latin1.GetBytes(System.Text.RegularExpressions.Regex.Unescape(_settings.PollCommand));
+        var interval = TimeSpan.FromMilliseconds(_settings.PollIntervalMilliseconds);
+        var token = connection.Token;
+        return Task.Run(
+            async () =>
+            {
+                try
+                {
+                    while (!token.IsCancellationRequested)
+                    {
+                        await transport.WriteAsync(command, token).ConfigureAwait(false);
+                        await Task.Delay(interval, _time, token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+#pragma warning disable CA1031 // A failed write means the link is gone: end this connection and reconnect.
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                    await connection.CancelAsync().ConfigureAwait(false);
+                }
+            },
+            CancellationToken.None);
+    }
+
+    private void ProcessFrames(FrameSplitter splitter, RegexFrameParser parser, StabilityDetector stability, string source, ReadOnlySpan<byte> bytes, ref long lastFrameTicks)
+    {
+        {
+            foreach (var frame in splitter.Push(bytes))
             {
                 if (!parser.TryParse(frame, out var reading))
                 {

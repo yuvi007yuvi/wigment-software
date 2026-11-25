@@ -22,6 +22,12 @@
         <ComboBox AutomationProperties.Name="Parity" ItemsSource="{Binding Parities}" SelectedItem="{Binding Parity}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="Stop bits" />
         <ComboBox AutomationProperties.Name="Stop bits" ItemsSource="{Binding StopBitOptions}" SelectedItem="{Binding StopBits}" />
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <CheckBox Content="Raise DTR" IsChecked="{Binding DtrEnable}" Margin="0,0,20,0" />
+          <CheckBox Content="Raise RTS" IsChecked="{Binding RtsEnable}" />
+        </StackPanel>
+        <TextBlock FontSize="11" Foreground="{StaticResource Slate500}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Many USB-serial cables and indicators send nothing until DTR/RTS are raised. Not sure of the port or baud rate? Use Diagnostics → Scan COM ports." />
       </StackPanel>
 
       <StackPanel Visibility="{Binding IsTcp, Converter={StaticResource BoolToVisibility}}">
@@ -34,10 +40,13 @@
 
       <StackPanel Visibility="{Binding UsesParser, Converter={StaticResource BoolToVisibility}}">
         <DockPanel Margin="0,18,0,2">
-          <Button DockPanel.Dock="Right" Content="Reset to simulator format" Command="{Binding ResetParserToSimulatorFormatCommand}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Generic format (first number)" Command="{Binding UseGenericFormatCommand}" Margin="0,0,8,0" />
+            <Button Content="Simulator format" Command="{Binding ResetParserToSimulatorFormatCommand}" />
+          </StackPanel>
           <TextBlock Style="{StaticResource SectionHeader}" Margin="0" Text="Frame format" />
         </DockPanel>
-        <TextBlock Style="{StaticResource FieldLabel}" Text="Frame terminator (escapes: \r \n \x02 \x03)" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Frame terminator (escapes: \r \n \x02 \x03; alternatives separated by |)" />
         <TextBox AutomationProperties.Name="Frame terminator" Text="{Binding FrameTerminator, UpdateSourceTrigger=PropertyChanged}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="Pattern (regular expression with (?&lt;weight&gt;…), optional (?&lt;sign&gt;…) and (?&lt;status&gt;…))" TextWrapping="Wrap" />
         <TextBox AutomationProperties.Name="Frame pattern" Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" />
@@ -47,6 +56,26 @@
         <ComboBox AutomationProperties.Name="Wire unit" ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="Implied decimals (0 if the indicator sends a decimal point)" />
         <TextBox AutomationProperties.Name="Implied decimals" Text="{Binding ImpliedDecimals, UpdateSourceTrigger=PropertyChanged}" />
+        <CheckBox Content="Indicator sends the digits reversed (e.g. =0021000 means 1200)" IsChecked="{Binding ReverseDigits}" Margin="0,12,0,0" />
+
+        <TextBlock Style="{StaticResource SectionHeader}" Text="Demand-mode indicators" />
+        <TextBlock FontSize="11" Foreground="{StaticResource Slate500}" TextWrapping="Wrap"
+                   Text="Leave empty if the indicator sends readings continuously. Otherwise enter its request command from the manual (escapes \r \n \xNN). Single-letter commands that could zero or tare (Z, T, C, H, K, U, N, M) are refused." />
+        <Grid Margin="0,4,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="140" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Style="{StaticResource FieldLabel}" Text="REQUEST (POLL) COMMAND" />
+            <TextBox AutomationProperties.Name="Poll command" Text="{Binding PollCommand, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Style="{StaticResource FieldLabel}" Text="EVERY (MS)" />
+            <TextBox AutomationProperties.Name="Poll interval" Text="{Binding PollIntervalMs, UpdateSourceTrigger=PropertyChanged}" />
+          </StackPanel>
+        </Grid>
       </StackPanel>
 
       <TextBlock Style="{StaticResource SectionHeader}" Text="Stable weight detection" />
@@ -61,7 +90,7 @@
 
       <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
       <TextBlock Foreground="#1B5E20" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding LastResult}" />
-      <Button Content="Save hardware settings" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding SaveCommand}" />
+      <Button Style="{StaticResource PrimaryButton}" Content="Save hardware settings" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding SaveCommand}" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

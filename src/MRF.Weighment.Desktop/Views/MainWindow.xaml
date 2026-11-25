@@ -18,6 +18,7 @@
     <DataTemplate DataType="{x:Type vm:SourcesPageViewModel}"><views:SourcesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DestinationsPageViewModel}"><views:DestinationsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:WeighingSettingsViewModel}"><views:WeighingSettingsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView /></DataTemplate>
 
     <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
       <Setter Property="Margin" Value="8,1" />
