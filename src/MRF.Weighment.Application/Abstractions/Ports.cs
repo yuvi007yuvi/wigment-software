@@ -126,6 +126,32 @@ public interface IMasterRepository
     Task<bool> PartyCodeExistsAsync(Guid clientId, string code, CancellationToken cancellationToken);
 
     void Add(Party party);
+
+    Task<VehicleType?> FindVehicleTypeAsync(Guid clientId, Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<VehicleType>> ListVehicleTypesAsync(Guid clientId, CancellationToken cancellationToken);
+
+    void Add(VehicleType vehicleType);
+
+    Task<Vehicle?> FindVehicleAsync(Guid clientId, Guid id, CancellationToken cancellationToken);
+
+    Task<Vehicle?> FindVehicleByNumberAsync(Guid clientId, VehicleNumber number, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Vehicle>> ListVehiclesAsync(Guid clientId, CancellationToken cancellationToken);
+
+    void Add(Vehicle vehicle);
+
+    Task<Source?> FindSourceAsync(Guid clientId, Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Source>> ListSourcesAsync(Guid clientId, CancellationToken cancellationToken);
+
+    void Add(Source source);
+
+    Task<Destination?> FindDestinationAsync(Guid clientId, Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Destination>> ListDestinationsAsync(Guid clientId, CancellationToken cancellationToken);
+
+    void Add(Destination destination);
 }
 
 /// <summary>Filter for weighment lists. Client and site are always required.</summary>

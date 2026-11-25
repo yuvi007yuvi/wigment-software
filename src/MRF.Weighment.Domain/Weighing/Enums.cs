@@ -20,6 +20,19 @@ public enum WeightCaptureMode
 {
     Manual = 0,
     Automatic = 1,
+
+    /// <summary>Tare taken from the vehicle (or vehicle-type) master in a single-pass weighing.</summary>
+    StoredTare = 2,
+}
+
+/// <summary>How a site weighs vehicles (site configuration).</summary>
+public enum WeighmentMethod
+{
+    /// <summary>Vehicle is weighed twice: first and second weight; gross/tare by sequence.</summary>
+    TwoPass = 0,
+
+    /// <summary>Loaded vehicle is weighed once; tare comes from the vehicle or vehicle-type master.</summary>
+    SinglePassStoredTare = 1,
 }
 
 public enum WeighmentStatus

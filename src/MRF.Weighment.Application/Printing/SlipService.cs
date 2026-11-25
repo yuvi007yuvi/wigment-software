@@ -113,7 +113,12 @@ public sealed class SlipService
                 label,
                 format.WeightWithUnit(reading.Weight.Kilograms),
                 format.Time(reading.CapturedAtUtc),
-                reading.Mode == WeightCaptureMode.Automatic ? "Indicator" : "Manual",
+                reading.Mode switch
+                {
+                    WeightCaptureMode.Automatic => "Indicator",
+                    WeightCaptureMode.StoredTare => "Stored tare",
+                    _ => "Manual",
+                },
                 user?.DisplayName ?? "(unknown user)");
         }
 

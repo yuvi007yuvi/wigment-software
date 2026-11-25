@@ -14,7 +14,35 @@ public sealed record StartWeighmentCommand(
     string? DriverName,
     string? DriverMobile,
     string? Remarks,
-    CapturedWeight FirstWeight);
+    CapturedWeight FirstWeight)
+{
+    public Guid? VehicleId { get; init; }
+
+    public Guid? SourceId { get; init; }
+
+    public Guid? DestinationId { get; init; }
+}
+
+/// <summary>
+/// Single-pass weighing (site method <see cref="WeighmentMethod.SinglePassStoredTare"/>): the
+/// loaded vehicle is weighed once and the tare comes from the vehicle/vehicle-type master, unless
+/// an authorised operator enters an override.
+/// </summary>
+public sealed record SinglePassCommand(
+    WeighmentDirection Direction,
+    Guid VehicleId,
+    Guid MaterialId,
+    Guid? PartyId,
+    string? DriverName,
+    string? DriverMobile,
+    string? Remarks,
+    CapturedWeight Gross,
+    decimal? TareOverrideKg)
+{
+    public Guid? SourceId { get; init; }
+
+    public Guid? DestinationId { get; init; }
+}
 
 public sealed record CompleteWeighmentCommand(Guid TransactionId, int ExpectedRevision, CapturedWeight SecondWeight);
 

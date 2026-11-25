@@ -32,6 +32,10 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
         DriverMobile = Normalize(start.DriverMobile);
         Remarks = Normalize(start.Remarks);
         FirstReading = start.FirstReading;
+        VehicleId = start.VehicleId;
+        SourceId = start.SourceId;
+        DestinationId = start.DestinationId;
+        Method = start.Method;
         Status = WeighmentStatus.Open;
         CreatedAtUtc = start.FirstReading.CapturedAtUtc;
         CreatedByUserId = start.FirstReading.CapturedByUserId;
@@ -63,6 +67,15 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
     public string? DriverMobile { get; private set; }
 
     public string? Remarks { get; private set; }
+
+    /// <summary>The registered vehicle, when the vehicle master is used.</summary>
+    public Guid? VehicleId { get; private set; }
+
+    public Guid? SourceId { get; private set; }
+
+    public Guid? DestinationId { get; private set; }
+
+    public WeighmentMethod Method { get; private set; }
 
     public WeightReading FirstReading { get; private set; }
 
@@ -124,7 +137,15 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
             throw new DomainException("weighment.not_open", "Second weight can only be captured for an open weighment.");
         }
 
-        if (reading.CapturedAtUtc < FirstReading.CapturedAtUtc)
+        if (reading.Mode == WeightCaptureMode.StoredTare)
+        {
+            // A stored tare was recorded on an earlier empty weighing, so it may predate the gross.
+            if (Method != WeighmentMethod.SinglePassStoredTare || Sequence != WeighmentSequence.GrossFirst)
+            {
+                throw new DomainException("weighment.stored_tare_method", "A stored tare can only complete a single-pass weighment.");
+            }
+        }
+        else if (reading.CapturedAtUtc < FirstReading.CapturedAtUtc)
         {
             throw new DomainException("weighment.reading_before_first", "Second reading cannot be earlier than the first reading.");
         }
@@ -196,4 +217,13 @@ public sealed record WeighmentStart(
     string? DriverName,
     string? DriverMobile,
     string? Remarks,
-    WeightReading FirstReading);
+    WeightReading FirstReading)
+{
+    public Guid? VehicleId { get; init; }
+
+    public Guid? SourceId { get; init; }
+
+    public Guid? DestinationId { get; init; }
+
+    public WeighmentMethod Method { get; init; } = WeighmentMethod.TwoPass;
+}

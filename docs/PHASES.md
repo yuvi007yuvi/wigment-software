@@ -10,7 +10,8 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
 | 5 | Hardware integration | **Done with simulator** (2026-11-25). The production protocol for each client's indicator is **not yet validated**: it needs the brand, model and manual, and a captured sample |
 | 6 | Slip generation and printing | **Done** (2026-11-25). Physical printing not yet tried by a person |
-| 7 | Cloud integration and synchronization (Supabase) | Next. Needs a Supabase project |
+| 6b | WSMS (WeighT360Pro) parity: its UI look and weighing methods | **In progress.** Slice 1 (masters and single-pass method) done |
+| 7 | Cloud integration and synchronization (Supabase) | Pending. WSMS already uses Supabase, so the existing project can be reused |
 | 8 | Reports and analytics | Pending |
 | 9 | Security, audit and backup | Pending |
 | 10 | Testing, installer (WiX) and deployment | Pending |
@@ -255,3 +256,47 @@ Delivered:
 
 **Other limits:**
 - **Fonts:** slips use QuestPDF's built-in font (Latin script). Names in Devanagari or other scripts will need a bundled font registered before go-live.
+
+## Phase 6b: WSMS parity (decided 2026-11-25)
+
+**Decision (owner):** port the existing WSMS / WeighT360Pro product's UI look and weighing methods into this .NET app. Keep the new core (exact weights, audit, offline sync, slips). Both weighing methods are supported, chosen per site in configuration and not by client name. The WSMS repo itself is reference only. Its CLAUDE.md pushes every commit to production, so nothing is changed there.
+
+**What WSMS does differently, and how this app handles it:**
+
+| WSMS | This app |
+|---|---|
+| Weights stored as `Float` | Exact grams |
+| Slip number = "last + 1" (collides under concurrency/offline) | Per-installation counters committed with the weighment |
+| Delete-slip endpoint | Weighments can't be deleted; cancel with a reason, plus audit |
+| Client names in code (recity, aligarh, urban, ecostan) | Labels and methods come from configuration |
+
+### Slice 1: masters and single-pass method (done)
+
+- `dotnet build` succeeded with 0 warnings. `dotnet test` ran 213 tests: 213 passed, 0 failed. That is 10 new tests, all against real SQLite.
+- **Masters:**
+  - `VehicleType`, with an optional default tare.
+  - `Vehicle`: number (normalized, unique per client), type, driver, mobile, owner, stored tare, and the time the tare was recorded.
+  - `Source` (with location) and `Destination` (one client-wide default, listed first).
+  - `FleetService` handles CRUD for these, with audit and the Manage Masters permission.
+- **`WeighmentRules.Method`** is `TwoPass` (default) or `SinglePassStoredTare`, plus `AllowTareOverride`. A site uses only its configured method; the other is refused with `rules.method`.
+- **`WeighmentService.RecordSinglePassAsync`:**
+  - Gross comes from the indicator (or manual entry). Tare is the vehicle's stored tare, else its type's default.
+  - An authorised operator can override the tare. That needs Enter Manual Weight and the site's allowance.
+  - It creates a completed weighment in one step.
+  - No tare available means the weighing is refused, and no slip number is used up. Gross below the tare is also refused.
+  - The tare reading is recorded as `StoredTare`, and the slip shows "Stored tare".
+- **Two-pass:** it can now reference a registered vehicle. The number is taken from the master, and driver details default from it. Source and destination are recorded on both methods.
+- **Storage:**
+  - New tables `vehicle_types`, `vehicles`, `sources` and `destinations`.
+  - `weighment_transactions` gains `vehicle_id`, `source_id`, `destination_id` and `method`, added with `ALTER TABLE ADD` only.
+  - These have **no database foreign keys on purpose**, because an FK would force a SQLite rebuild that drops the protective triggers. The service validates the references instead.
+
+### Remaining slices
+
+1. **UI restyle to match WSMS:**
+   - Green gradient sidebar with logo and client badge (licence days left), breadcrumb header, and a bottom status bar (cloud sync, weighbridge).
+   - Weighment screen laid out like WSMS: searchable Vehicle Type and Vehicle, Driver, Material, Source and Destination on the left; live weight with Conn/Read/Stab/Disc indicators, Vehicle Info and Weight Summary cards, and Save & Print on the right.
+   - Vehicles, Vehicle Types, Sources and Destinations master screens.
+2. **Weighbridge agent features from WSMS:** AUTO COM-port/baud scan, poll command (demand-mode indicators), DTR/RTS line control, reversed digits, and raw hex frame logging for diagnostics.
+3. **Hindi/English UI switch** (WSMS has i18n).
+4. **Slip:** add vehicle type, source and destination lines.

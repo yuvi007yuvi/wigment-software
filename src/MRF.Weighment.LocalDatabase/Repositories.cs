@@ -120,6 +120,41 @@ public sealed class LocalRepositories :
 
     public void Add(Party party) => _db.Parties.Add(party);
 
+    public Task<VehicleType?> FindVehicleTypeAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        _db.VehicleTypes.FirstOrDefaultAsync(t => t.Id == id && t.ClientId == clientId, cancellationToken);
+
+    public async Task<IReadOnlyList<VehicleType>> ListVehicleTypesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.VehicleTypes.Where(t => t.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(VehicleType vehicleType) => _db.VehicleTypes.Add(vehicleType);
+
+    public Task<Vehicle?> FindVehicleAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        _db.Vehicles.FirstOrDefaultAsync(v => v.Id == id && v.ClientId == clientId, cancellationToken);
+
+    public Task<Vehicle?> FindVehicleByNumberAsync(Guid clientId, VehicleNumber number, CancellationToken cancellationToken) =>
+        _db.Vehicles.FirstOrDefaultAsync(v => v.ClientId == clientId && v.Number == number, cancellationToken);
+
+    public async Task<IReadOnlyList<Vehicle>> ListVehiclesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Vehicles.Where(v => v.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Vehicle vehicle) => _db.Vehicles.Add(vehicle);
+
+    public Task<Source?> FindSourceAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        _db.Sources.FirstOrDefaultAsync(s => s.Id == id && s.ClientId == clientId, cancellationToken);
+
+    public async Task<IReadOnlyList<Source>> ListSourcesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Sources.Where(s => s.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Source source) => _db.Sources.Add(source);
+
+    public Task<Destination?> FindDestinationAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        _db.Destinations.FirstOrDefaultAsync(d => d.Id == id && d.ClientId == clientId, cancellationToken);
+
+    public async Task<IReadOnlyList<Destination>> ListDestinationsAsync(Guid clientId, CancellationToken cancellationToken) =>
+        await _db.Destinations.Where(d => d.ClientId == clientId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Destination destination) => _db.Destinations.Add(destination);
+
     // Slip prints
     public Task<int> CountAsync(Guid clientId, Guid weighmentId, CancellationToken cancellationToken) =>
         _db.SlipPrints.CountAsync(p => p.ClientId == clientId && p.WeighmentId == weighmentId, cancellationToken);

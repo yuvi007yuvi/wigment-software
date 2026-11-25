@@ -76,6 +76,41 @@ public sealed class InMemoryStore : IWeighmentRepository, IMasterRepository, IAu
 
     public void Add(Party party) => Parties.Add(party);
 
+    public List<VehicleType> VehicleTypes { get; } = [];
+
+    public List<Vehicle> Vehicles { get; } = [];
+
+    public Task<VehicleType?> FindVehicleTypeAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(VehicleTypes.SingleOrDefault(t => t.Id == id && t.ClientId == clientId));
+
+    public Task<IReadOnlyList<VehicleType>> ListVehicleTypesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<VehicleType>>(VehicleTypes.Where(t => t.ClientId == clientId).ToList());
+
+    public void Add(VehicleType vehicleType) => VehicleTypes.Add(vehicleType);
+
+    public Task<Vehicle?> FindVehicleAsync(Guid clientId, Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Vehicles.SingleOrDefault(v => v.Id == id && v.ClientId == clientId));
+
+    public Task<Vehicle?> FindVehicleByNumberAsync(Guid clientId, VehicleNumber number, CancellationToken cancellationToken) =>
+        Task.FromResult(Vehicles.SingleOrDefault(v => v.ClientId == clientId && v.Number == number));
+
+    public Task<IReadOnlyList<Vehicle>> ListVehiclesAsync(Guid clientId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Vehicle>>(Vehicles.Where(v => v.ClientId == clientId).ToList());
+
+    public void Add(Vehicle vehicle) => Vehicles.Add(vehicle);
+
+    public Task<Source?> FindSourceAsync(Guid clientId, Guid id, CancellationToken cancellationToken) => Task.FromResult<Source?>(null);
+
+    public Task<IReadOnlyList<Source>> ListSourcesAsync(Guid clientId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Source>>([]);
+
+    public void Add(Source source) => throw new NotSupportedException();
+
+    public Task<Destination?> FindDestinationAsync(Guid clientId, Guid id, CancellationToken cancellationToken) => Task.FromResult<Destination?>(null);
+
+    public Task<IReadOnlyList<Destination>> ListDestinationsAsync(Guid clientId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Destination>>([]);
+
+    public void Add(Destination destination) => throw new NotSupportedException();
+
     private readonly List<WeighmentTransaction> _pendingTransactions = [];
     private readonly List<AuditEntry> _pendingAudit = [];
     private readonly List<SyncOutboxItem> _pendingOutbox = [];

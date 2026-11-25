@@ -43,6 +43,14 @@ public sealed class WeighmentDbContext : DbContext
 
     public DbSet<Party> Parties => Set<Party>();
 
+    public DbSet<VehicleType> VehicleTypes => Set<VehicleType>();
+
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+
+    public DbSet<Source> Sources => Set<Source>();
+
+    public DbSet<Destination> Destinations => Set<Destination>();
+
     public DbSet<SlipCounter> SlipCounters => Set<SlipCounter>();
 
     public DbSet<SlipPrint> SlipPrints => Set<SlipPrint>();
@@ -82,6 +90,7 @@ public sealed class WeighmentDbContext : DbContext
         configurationBuilder.Properties<WeightCaptureMode>().HaveConversion<string>().HaveMaxLength(32);
         configurationBuilder.Properties<AuditAction>().HaveConversion<string>().HaveMaxLength(64);
         configurationBuilder.Properties<SyncOperation>().HaveConversion<string>().HaveMaxLength(32);
+        configurationBuilder.Properties<WeighmentMethod>().HaveConversion<string>().HaveMaxLength(32);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -205,6 +214,55 @@ public sealed class WeighmentDbContext : DbContext
         party.Property(p => p.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
         party.HasIndex(p => new { p.ClientId, p.Code }).IsUnique();
         party.HasOne<Client>().WithMany().HasForeignKey(p => p.ClientId).OnDelete(DeleteBehavior.Restrict);
+
+        var type = modelBuilder.Entity<VehicleType>();
+        type.ToTable("vehicle_types");
+        type.HasKey(t => t.Id);
+        type.Property(t => t.Code).HasMaxLength(MasterRecord.CodeMaxLength).IsRequired();
+        type.Property(t => t.Name).HasMaxLength(200).IsRequired();
+        type.Property(t => t.Revision).IsConcurrencyToken();
+        type.Property(t => t.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        type.HasIndex(t => new { t.ClientId, t.Code }).IsUnique();
+        type.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Restrict);
+
+        var vehicle = modelBuilder.Entity<Vehicle>();
+        vehicle.ToTable("vehicles");
+        vehicle.HasKey(v => v.Id);
+        vehicle.Property(v => v.Number)
+            .HasConversion(v => v.Value, s => VehicleNumber.Parse(s))
+            .HasMaxLength(VehicleNumber.MaxLength)
+            .HasColumnName("vehicle_number")
+            .IsRequired();
+        vehicle.Property(v => v.DriverName).HasMaxLength(100);
+        vehicle.Property(v => v.DriverMobile).HasMaxLength(40);
+        vehicle.Property(v => v.Owner).HasMaxLength(200);
+        vehicle.Property(v => v.Revision).IsConcurrencyToken();
+        vehicle.Property(v => v.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        vehicle.HasIndex(v => new { v.ClientId, v.Number }).IsUnique();
+        vehicle.HasOne<Client>().WithMany().HasForeignKey(v => v.ClientId).OnDelete(DeleteBehavior.Restrict);
+        vehicle.HasOne<VehicleType>().WithMany().HasForeignKey(v => v.VehicleTypeId).OnDelete(DeleteBehavior.Restrict);
+
+        var source = modelBuilder.Entity<Source>();
+        source.ToTable("sources");
+        source.HasKey(s => s.Id);
+        source.Property(s => s.Code).HasMaxLength(MasterRecord.CodeMaxLength).IsRequired();
+        source.Property(s => s.Name).HasMaxLength(200).IsRequired();
+        source.Property(s => s.Location).HasMaxLength(200);
+        source.Property(s => s.Revision).IsConcurrencyToken();
+        source.Property(s => s.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        source.HasIndex(s => new { s.ClientId, s.Code }).IsUnique();
+        source.HasOne<Client>().WithMany().HasForeignKey(s => s.ClientId).OnDelete(DeleteBehavior.Restrict);
+
+        var destination = modelBuilder.Entity<Destination>();
+        destination.ToTable("destinations");
+        destination.HasKey(d => d.Id);
+        destination.Property(d => d.Code).HasMaxLength(MasterRecord.CodeMaxLength).IsRequired();
+        destination.Property(d => d.Name).HasMaxLength(200).IsRequired();
+        destination.Property(d => d.Location).HasMaxLength(200);
+        destination.Property(d => d.Revision).IsConcurrencyToken();
+        destination.Property(d => d.SiteIds).HasConversion(GuidListConverter, GuidListComparer).IsRequired();
+        destination.HasIndex(d => new { d.ClientId, d.Code }).IsUnique();
+        destination.HasOne<Client>().WithMany().HasForeignKey(d => d.ClientId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureWeighment(ModelBuilder modelBuilder)
@@ -233,6 +291,12 @@ public sealed class WeighmentDbContext : DbContext
         b.HasIndex(t => new { t.ClientId, t.SiteId, t.SlipNumber }).IsUnique();
         b.HasIndex(t => new { t.ClientId, t.SiteId, t.Status, t.VehicleNumber });
         b.HasIndex(t => new { t.ClientId, t.SiteId, t.CreatedAtUtc });
+        b.Property(t => t.Method).HasDefaultValue(WeighmentMethod.TwoPass).HasSentinel(WeighmentMethod.TwoPass);
+
+        // vehicle_id / source_id / destination_id deliberately have no database FK: adding an FK
+        // to this table forces a SQLite table rebuild (which drops its protective triggers).
+        // The service validates the references instead.
+        b.HasIndex(t => t.VehicleId);
         b.HasOne<Site>().WithMany().HasForeignKey(t => t.SiteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Material>().WithMany().HasForeignKey(t => t.MaterialId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Party>().WithMany().HasForeignKey(t => t.PartyId).OnDelete(DeleteBehavior.Restrict);

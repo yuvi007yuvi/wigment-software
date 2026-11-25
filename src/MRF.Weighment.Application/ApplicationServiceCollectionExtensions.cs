@@ -35,6 +35,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<WeighmentService>();
         services.AddScoped<WeighmentQueryService>();
         services.AddScoped<Masters.MasterDataService>();
+        services.AddScoped<Masters.FleetService>();
         services.AddScoped<Printing.SlipService>();
         services.AddScoped<AuthenticationService>();
         services.AddScoped<UserManagementService>();

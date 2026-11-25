@@ -20,6 +20,9 @@ public enum WeighmentField
     DriverName = 2,
     DriverMobile = 4,
     Remarks = 8,
+    Vehicle = 16,
+    Source = 32,
+    Destination = 64,
 }
 
 /// <summary>
@@ -31,6 +34,12 @@ public sealed record WeighmentRules
     public bool InwardEnabled { get; init; } = true;
 
     public bool OutwardEnabled { get; init; } = true;
+
+    /// <summary>Two-pass (first/second weight) or single pass with the vehicle's stored tare.</summary>
+    public WeighmentMethod Method { get; init; } = WeighmentMethod.TwoPass;
+
+    /// <summary>Single-pass only: an operator may type a tare that overrides the stored one (needs manual-entry rights).</summary>
+    public bool AllowTareOverride { get; init; } = true;
 
     public WeighmentSequence DefaultSequence { get; init; } = WeighmentSequence.GrossFirst;
 
@@ -120,9 +129,24 @@ public sealed record WeighmentRules
         }
     }
 
-    public void EnsureRequiredFields(Guid? partyId, string? driverName, string? driverMobile, string? remarks)
+    public void EnsureRequiredFields(Guid? partyId, string? driverName, string? driverMobile, string? remarks, Guid? vehicleId = null, Guid? sourceId = null, Guid? destinationId = null)
     {
         var missing = new List<string>();
+        if ((RequiredFields.HasFlag(WeighmentField.Vehicle) || Method == WeighmentMethod.SinglePassStoredTare) && vehicleId is null)
+        {
+            missing.Add("vehicle");
+        }
+
+        if (RequiredFields.HasFlag(WeighmentField.Source) && sourceId is null)
+        {
+            missing.Add("source");
+        }
+
+        if (RequiredFields.HasFlag(WeighmentField.Destination) && destinationId is null)
+        {
+            missing.Add("destination");
+        }
+
         if (RequiredFields.HasFlag(WeighmentField.Party) && partyId is null)
         {
             missing.Add("supplier/customer");
