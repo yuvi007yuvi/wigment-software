@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\MRF.Weighment.Domain\MRF.Weighment.Domain.csproj" />
+  </ItemGroup>
+</Project>

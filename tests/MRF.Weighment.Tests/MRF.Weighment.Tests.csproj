@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test-code relaxations: no ConfigureAwait, public test types, underscore test names. -->
+    <NoWarn>$(NoWarn);CA2007;CA1515;CA1707;CA1861</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MRF.Weighment.Domain\MRF.Weighment.Domain.csproj" />
+    <ProjectReference Include="..\..\src\MRF.Weighment.Application\MRF.Weighment.Application.csproj" />
+  </ItemGroup>
+</Project>
