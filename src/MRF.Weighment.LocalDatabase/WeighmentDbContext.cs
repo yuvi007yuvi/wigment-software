@@ -45,6 +45,8 @@ public sealed class WeighmentDbContext : DbContext
 
     public DbSet<SlipCounter> SlipCounters => Set<SlipCounter>();
 
+    public DbSet<SlipPrint> SlipPrints => Set<SlipPrint>();
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public DbSet<SyncOutboxItem> SyncOutbox => Set<SyncOutboxItem>();
@@ -245,6 +247,15 @@ public sealed class WeighmentDbContext : DbContext
         counter.Property(c => c.LastValue).IsConcurrencyToken();
         counter.HasIndex(c => new { c.SiteId, c.InstallationId, c.PeriodKey }).IsUnique();
 
+        var print = modelBuilder.Entity<SlipPrint>();
+        print.ToTable("slip_prints");
+        print.HasKey(p => p.Id);
+        print.Ignore(p => p.IsDuplicate);
+        print.Property(p => p.Output).HasConversion<string>().HasMaxLength(16);
+        print.Property(p => p.PrinterName).HasMaxLength(200);
+        print.HasIndex(p => new { p.WeighmentId, p.PrintNumber }).IsUnique();
+        print.HasOne<WeighmentTransaction>().WithMany().HasForeignKey(p => p.WeighmentId).OnDelete(DeleteBehavior.Restrict);
+
         var audit = modelBuilder.Entity<AuditEntry>();
         audit.ToTable("audit_entries");
         audit.HasKey(a => a.Id);
@@ -380,6 +391,8 @@ public sealed class WeighmentDbContext : DbContext
                     throw new InvalidOperationException("Audit entries are append-only and cannot be modified or deleted.");
                 case WeighmentTransaction when entry.State == EntityState.Deleted:
                     throw new InvalidOperationException("Weighment transactions cannot be deleted; cancel them instead.");
+                case SlipPrint when entry.State is EntityState.Modified or EntityState.Deleted:
+                    throw new InvalidOperationException("Slip print records are append-only.");
             }
         }
     }

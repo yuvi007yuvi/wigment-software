@@ -1,3 +1,4 @@
+using MRF.Weighment.ClientConfiguration;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,11 +22,31 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     private readonly ISessionContext _session;
     private WeighmentRules _rules = new();
 
-    public WeighmentViewModel(IServiceScopeFactory scopes, ISessionContext session, LiveWeightViewModel live)
+    private readonly SlipPreviewLauncher _slips;
+
+    public WeighmentViewModel(IServiceScopeFactory scopes, ISessionContext session, LiveWeightViewModel live, SlipPreviewLauncher slips)
         : base(scopes)
     {
         _session = session;
+        _slips = slips;
         Live = live;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastCompleted))]
+    private Guid? _lastCompletedId;
+
+    [ObservableProperty] private bool _canPrint;
+
+    public bool HasLastCompleted => LastCompletedId is not null && CanPrint;
+
+    [RelayCommand]
+    private async Task PrintLastSlipAsync()
+    {
+        if (LastCompletedId is { } id && await _slips.ShowAsync(id).ConfigureAwait(true) is { } error)
+        {
+            ErrorMessage = error;
+        }
     }
 
     public LiveWeightViewModel Live { get; }
@@ -78,6 +99,8 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         _rules = site.Configuration.Weighment;
         ManualEntryAllowed = _rules.ManualEntryAllowed && _session.Permissions.Contains(Permission.EnterManualWeight);
         CanCancel = _session.Permissions.Contains(Permission.CancelTransaction);
+        CanPrint = _session.Permissions.Contains(Permission.PrintSlip);
+        LastCompletedId = null;
 
         await Live.StartAsync(site.Configuration.Hardware, Format).ConfigureAwait(true);
         AutomaticCaptureAllowed = _rules.AutomaticCaptureAllowed
@@ -227,6 +250,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         if (await RunAsync<WeighmentService>(async s => result = await s.CompleteAsync(command).ConfigureAwait(true)).ConfigureAwait(true))
         {
             LastResult = $"Slip {result!.SlipNumber} completed: gross {Format.WeightWithUnit(result.GrossKg)}, tare {Format.WeightWithUnit(result.TareKg)}, net {Format.WeightWithUnit(result.NetKg)}.";
+            LastCompletedId = result.Id;
             SecondWeightText = string.Empty;
             await RefreshAsync().ConfigureAwait(true);
         }

@@ -1,3 +1,4 @@
+using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Domain.Weighing;

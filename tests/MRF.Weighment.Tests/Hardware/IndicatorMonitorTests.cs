@@ -93,11 +93,10 @@ public class IndicatorMonitorTests
             Stability = FastStability,
         });
 
-        // First connection: stream a steady weight, then hang up.
+        // First connection: stream a steady weight (continuously, like a real indicator), then hang up.
         using (var first = await listener.AcceptTcpClientAsync())
         {
-            await SendFramesAsync(first, "ST,GS,+0012340.0kg", count: 15);
-            await WaitUntilAsync(() => monitor.TryGetCapturableWeight(out var kg, out _) && kg == 12_340m, "stable TCP reading");
+            await StreamUntilAsync(first, "ST,GS,+0012340.0kg", () => monitor.TryGetCapturableWeight(out var kg, out _) && kg == 12_340m, "stable TCP reading");
         }
 
         await WaitUntilAsync(() => monitor.Current.State == IndicatorState.Disconnected, "disconnect detected");
@@ -105,8 +104,7 @@ public class IndicatorMonitorTests
 
         // The monitor reconnects by itself and continues with the new readings.
         using var second = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        await SendFramesAsync(second, "ST,GS,+0005550.0kg", count: 15);
-        await WaitUntilAsync(() => monitor.TryGetCapturableWeight(out var kg, out _) && kg == 5_550m, "reading after reconnect");
+        await StreamUntilAsync(second, "ST,GS,+0005550.0kg", () => monitor.TryGetCapturableWeight(out var kg, out _) && kg == 5_550m, "reading after reconnect");
     }
 
     [Fact]
@@ -126,8 +124,7 @@ public class IndicatorMonitorTests
         });
 
         using var client = await listener.AcceptTcpClientAsync();
-        await SendFramesAsync(client, "ST,GS,+0010000.0kg", count: 12);
-        await WaitUntilAsync(() => monitor.TryGetCapturableWeight(out _, out _), "stable reading");
+        await StreamUntilAsync(client, "ST,GS,+0010000.0kg", () => monitor.TryGetCapturableWeight(out _, out _), "stable reading");
 
         // Indicator stops sending but keeps the socket open (cable to indicator pulled, etc.).
         await WaitUntilAsync(() => monitor.Current.State == IndicatorState.NoData, "no-data state", timeoutMs: 5_000);
@@ -167,12 +164,24 @@ public class IndicatorMonitorTests
         Assert.Equal(IndicatorState.Disabled, monitor.Current.State);
     }
 
-    private static async Task SendFramesAsync(TcpClient client, string frame, int count)
+    /// <summary>
+    /// Streams frames every 50 ms until the condition holds, as a real indicator streams
+    /// continuously. (Sending a fixed burst made the test flaky under CPU load: frames arrived
+    /// coalesced with near-identical timestamps, so a time-window stability check could not pass
+    /// before the data stopped.)
+    /// </summary>
+    private static async Task StreamUntilAsync(TcpClient client, string frame, Func<bool> condition, string what, int timeoutMs = 10_000)
     {
         var stream = client.GetStream();
         var bytes = Encoding.ASCII.GetBytes(frame + "\r\n");
-        for (var i = 0; i < count; i++)
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition())
         {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Timed out waiting for: " + what);
+            }
+
             await stream.WriteAsync(bytes);
             await Task.Delay(50);
         }

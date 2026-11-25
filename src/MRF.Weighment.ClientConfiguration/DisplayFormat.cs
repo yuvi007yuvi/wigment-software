@@ -1,8 +1,7 @@
 using System.Globalization;
-using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Weighing;
 
-namespace MRF.Weighment.Desktop.Services;
+namespace MRF.Weighment.ClientConfiguration;
 
 /// <summary>
 /// Formats and parses weights and times using the site's effective general settings

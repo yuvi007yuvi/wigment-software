@@ -1,3 +1,4 @@
+using MRF.Weighment.ClientConfiguration;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,12 +17,32 @@ public sealed record StatusOption(string Label, WeighmentStatus? Status)
 /// <summary>Transaction history for the site (or only the user's own, per permissions).</summary>
 public sealed partial class TransactionsViewModel : ViewModelBase
 {
+    private readonly SlipPreviewLauncher _slips;
     private DisplayFormat _format = DisplayFormat.Default;
 
-    public TransactionsViewModel(IServiceScopeFactory scopes)
+    public TransactionsViewModel(IServiceScopeFactory scopes, SlipPreviewLauncher slips)
         : base(scopes)
     {
+        _slips = slips;
         SelectedStatus = StatusOptions[0];
+    }
+
+    [ObservableProperty] private WeighmentRow? _selectedRow;
+
+    [RelayCommand]
+    private async Task PrintSelectedSlipAsync()
+    {
+        ErrorMessage = null;
+        if (SelectedRow is null)
+        {
+            ErrorMessage = "Select a weighment.";
+            return;
+        }
+
+        if (await _slips.ShowAsync(SelectedRow.Item.Id).ConfigureAwait(true) is { } error)
+        {
+            ErrorMessage = error;
+        }
     }
 
     public IReadOnlyList<StatusOption> StatusOptions { get; } =

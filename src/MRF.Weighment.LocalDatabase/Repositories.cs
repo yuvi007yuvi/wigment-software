@@ -26,6 +26,7 @@ public sealed class LocalRepositories :
     ISlipCounterRepository,
     IConfigurationRepository,
     IMasterRepository,
+    ISlipPrintRepository,
     IInstallationIdentityStore,
     IAuditLog,
     ISyncOutbox,
@@ -118,6 +119,12 @@ public sealed class LocalRepositories :
         _db.Parties.AnyAsync(p => p.ClientId == clientId && p.Code == code, cancellationToken);
 
     public void Add(Party party) => _db.Parties.Add(party);
+
+    // Slip prints
+    public Task<int> CountAsync(Guid clientId, Guid weighmentId, CancellationToken cancellationToken) =>
+        _db.SlipPrints.CountAsync(p => p.ClientId == clientId && p.WeighmentId == weighmentId, cancellationToken);
+
+    public void Add(SlipPrint print) => _db.SlipPrints.Add(print);
 
     // Slip counters
     public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)

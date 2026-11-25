@@ -21,9 +21,37 @@ public sealed record GeneralSettings
     public string Language { get; init; } = "en";
 }
 
-/// <summary>Slip numbering and content. Layout/template options are added in Phase 6.</summary>
+public enum SlipLayout
+{
+    A4 = 0,
+    Thermal80mm = 1,
+    Thermal58mm = 2,
+}
+
+/// <summary>Slip numbering, content and layout (the client/site slip template).</summary>
 public sealed record SlipSettings
 {
+    public SlipLayout Layout { get; init; } = SlipLayout.A4;
+
+    public string Title { get; init; } = "WEIGHMENT SLIP";
+
+    public bool ShowLogo { get; init; } = true;
+
+    public bool ShowParty { get; init; } = true;
+
+    public bool ShowDriver { get; init; } = true;
+
+    public bool ShowRemarks { get; init; } = true;
+
+    /// <summary>Show whether each weight was captured from the indicator or entered manually.</summary>
+    public bool ShowCaptureMode { get; init; } = true;
+
+    /// <summary>Optional text at the bottom of every slip (terms, contact line, etc.).</summary>
+    public string FooterText { get; init; } = string.Empty;
+
+    /// <summary>Copies printed per print action (e.g. 2 = driver copy + office copy).</summary>
+    public int CopiesPerPrint { get; init; } = 1;
+
     /// <summary>Default needs no client-specific value; clients typically switch to a {PREFIX} pattern.</summary>
     public string NumberPattern { get; init; } = "{SITE}/{YYYY}/{INST}/{SEQ:5}";
 

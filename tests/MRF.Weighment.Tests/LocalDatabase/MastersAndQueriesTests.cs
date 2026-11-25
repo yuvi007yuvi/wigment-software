@@ -36,6 +36,8 @@ public class MastersAndQueriesTests
             Assert.Contains("trg_audit_entries_no_update", triggers);
             Assert.Contains("trg_audit_entries_no_delete", triggers);
             Assert.Contains("trg_weighment_transactions_no_delete", triggers);
+            Assert.Contains("trg_slip_prints_no_update", triggers);
+            Assert.Contains("trg_slip_prints_no_delete", triggers);
         });
     }
 

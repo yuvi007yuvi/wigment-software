@@ -9,8 +9,8 @@ A phase is marked done only when it builds with zero warnings and all of its tes
 | 3 | Local database (EF Core + SQLite) and user management | **Done** (2026-11-25) |
 | 4 | Weighment operations (UI + persistence) | **Done** (2026-11-25) |
 | 5 | Hardware integration | **Done with simulator** (2026-11-25). The production protocol for each client's indicator is **not yet validated**: it needs the brand, model and manual, and a captured sample |
-| 6 | Slip generation and printing | Next |
-| 7 | Cloud integration and synchronization (Supabase) | Pending. Needs a Supabase project |
+| 6 | Slip generation and printing | **Done** (2026-11-25). Physical printing not yet tried by a person |
+| 7 | Cloud integration and synchronization (Supabase) | Next. Needs a Supabase project |
 | 8 | Reports and analytics | Pending |
 | 9 | Security, audit and backup | Pending |
 | 10 | Testing, installer (WiX) and deployment | Pending |
@@ -191,3 +191,67 @@ Delivered:
 - **Real indicators:** the frame format of any real brand or model. The default pattern matches the simulator only.
 - **Request/response indicators:** ones that send only when polled, rather than streaming continuously. These would need a "poll command" setting.
 - **Hardware settings scope:** they are currently per **site**. Two PCs at one site with different COM ports would need a per-installation override.
+
+## Phase 6: verification record (2026-11-25)
+
+- `dotnet build` succeeded with 0 warnings and 0 errors.
+- `dotnet test` ran 203 tests: 203 passed, 0 failed. That is 13 new tests.
+  - The full suite was run **5 times in a row**, all green, after fixing a load-dependent flaky TCP test (see below).
+- **Slip rules, against a real database:**
+  - An open weighment cannot be printed.
+  - The first print is the original. Every later print is a duplicate with the watermark.
+  - Prints are recorded with an audit entry (SlipPrinted, then SlipReprinted) and a sync outbox item.
+  - `slip_prints` refuses DELETE at the database level.
+  - An operator may print the original but is refused a reprint.
+  - A stale preview cannot record a second "original".
+  - A cancelled weighment prints marked CANCELLED and needs reprint permission.
+  - The slip uses the site's unit and decimals (e.g. `14.690 MT`) and the template (thermal layout, title, signatures).
+- **Rendering:**
+  - The PDF has a valid header.
+  - An A4 slip renders as one 210×297 mm page. Thermal slips render at exactly 80 mm and 58 mm width as continuous strips.
+  - `CopiesPerPrint` produces one page per copy. A template with every optional section off still renders.
+- **Visual check:** sample A4 original, A4 duplicate and 80 mm thermal duplicate images were rendered and inspected.
+  - That inspection found a real defect: the A4 DUPLICATE watermark was drawn over the content and **partly hid the net weight**.
+  - Fixed: the watermark now sits behind the content. Re-rendered and checked.
+- **Desktop UI**, via UI Automation:
+  - Completed a weighment and opened **Print slip**. The preview showed "Original", one page.
+  - **Save PDF** wrote a valid PDF with the slip number and creator metadata. Both saves were recorded, and the preview switched to "DUPLICATE – print #3".
+  - Problem: the Save As dialog defaulted to the user's OneDrive\Documents folder, and the test slip was saved there. It was not automated to that path; the dialog was confirmed on the live desktop. The file was moved to the Recycle Bin.
+  - Native dialogs are therefore no longer driven by automation.
+
+**Not verified:**
+- **Physical printing:** the Print button opens the Windows print dialog, records the print, and sends page images sized to the printer. This has **not** been run against any printer, including Microsoft Print to PDF and the local Brother printer.
+- **Thermal roll printers:** page sizing (one long page at roll width) still needs a test on the actual thermal printer.
+
+Delivered:
+- **Slip template (`SlipSettings`)**, per client with site override:
+  - Layout: A4, 80 mm or 58 mm thermal.
+  - Title, logo on/off, party, driver, remarks and capture-mode sections, footer text, and copies per print (1–3).
+  - Reprint watermark text and signature labels (up to 4).
+  - All of it is validated.
+- **`SlipPrint`:** an append-only record per print or PDF export, with print number, output, printer and user. Triggers block UPDATE and DELETE.
+- **`SlipService`:**
+  - `PrepareAsync` builds the fully formatted slip, with original/duplicate/cancelled marking.
+  - `RecordPrintAsync` records the print with a stale-preview guard, audit and outbox.
+  - Permissions: Print Slip for the original; Reprint Slip for duplicates and cancelled slips.
+- **`MRF.Weighment.Printing`** (QuestPDF 2026.9.2): `SlipRenderer` produces the PDF and the PNG page images from one document, so preview, print and PDF always match.
+  - Thermal slips show a bold `*** DUPLICATE ***` banner, because thermal printers can't print a grey watermark reliably.
+  - A4 slips show both the banner and a background watermark.
+- **Desktop:**
+  - **Print slip** after completing a weighment, and **Preview / print slip** in Transactions.
+  - Preview window with Print… and Save PDF….
+  - **A print is recorded before output.** If the printer then fails, the next print is a duplicate, which is the safe direction.
+- **Shared display formatting:** `DisplayFormat` moved to ClientConfiguration, so the UI and the slips format weights and times the same way.
+
+**Licence decision for the owner:**
+- `appsettings.json` → `Printing:QuestPdfLicense` is set to `Community`.
+- QuestPDF's Community licence is free only for organisations below the revenue threshold in its licence terms (currently USD 1M annual gross revenue). Above that, a Professional or Enterprise licence must be bought and this value changed.
+- The app refuses to start if the setting is missing.
+
+**Flaky test found and fixed:**
+- `Tcp_indicator_is_read_then_reconnected_after_the_link_drops` failed once in a full run under CPU load.
+- **Cause:** the test sent a fixed burst of frames and then waited. Under load the frames arrived coalesced with near-identical timestamps, so the time-window stability check could not pass before the data stopped.
+- **Fix:** the TCP tests now stream continuously until their condition holds, as a real indicator does. The monitor itself was not changed.
+
+**Other limits:**
+- **Fonts:** slips use QuestPDF's built-in font (Latin script). Names in Devanagari or other scripts will need a bundled font registered before go-live.

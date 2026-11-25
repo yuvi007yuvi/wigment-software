@@ -94,6 +94,30 @@ public static class ConfigurationValidator
         {
             issues.Add(new("slip", "slip.signature_labels", "Signature labels cannot be blank."));
         }
+        else if (slip.SignatureLabels.Length > 4)
+        {
+            issues.Add(new("slip", "slip.signature_count", "A slip can have at most 4 signature fields."));
+        }
+
+        if (string.IsNullOrWhiteSpace(slip.Title) || slip.Title.Length > 60)
+        {
+            issues.Add(new("slip", "slip.title", "Slip title is required and cannot exceed 60 characters."));
+        }
+
+        if (slip.FooterText.Length > 500)
+        {
+            issues.Add(new("slip", "slip.footer_length", "Slip footer cannot exceed 500 characters."));
+        }
+
+        if (slip.CopiesPerPrint is < 1 or > 3)
+        {
+            issues.Add(new("slip", "slip.copies", "Copies per print must be between 1 and 3."));
+        }
+
+        if (string.IsNullOrWhiteSpace(slip.ReprintWatermark) || slip.ReprintWatermark.Length > 20)
+        {
+            issues.Add(new("slip", "slip.watermark", "The reprint watermark is required and cannot exceed 20 characters."));
+        }
     }
 
     private static bool IsValidDateTimeFormat(string format)

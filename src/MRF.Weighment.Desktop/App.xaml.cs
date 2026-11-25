@@ -11,6 +11,7 @@ using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Desktop.ViewModels;
 using MRF.Weighment.Desktop.Views;
 using MRF.Weighment.Hardware;
+using MRF.Weighment.Printing;
 using MRF.Weighment.LocalDatabase;
 using MRF.Weighment.Security;
 using Serilog;
@@ -58,6 +59,11 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
                 services.AddWeighbridgeHardware();
                 services.AddSingleton<LiveWeightViewModel>();
+                services.AddSingleton(_ => new SlipRenderer(
+                    context.Configuration.GetValue<QuestPdfLicense?>("Printing:QuestPdfLicense")
+                    ?? throw new InvalidOperationException("Set Printing:QuestPdfLicense in appsettings.json to the QuestPDF licence your organisation holds.")));
+                services.AddSingleton<SlipPreviewLauncher>();
+                services.AddTransient<SlipPreviewViewModel>();
                 services.AddSingleton<HardwareSettingsViewModel>();
 
                 services.AddTransient<SetupViewModel>();

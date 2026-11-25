@@ -182,6 +182,13 @@ public interface IWeighmentQueries
     Task<WeighmentListItem?> GetAsync(Guid clientId, Guid siteId, Guid id, CancellationToken cancellationToken);
 }
 
+public interface ISlipPrintRepository
+{
+    Task<int> CountAsync(Guid clientId, Guid weighmentId, CancellationToken cancellationToken);
+
+    void Add(SlipPrint print);
+}
+
 /// <summary>Returns the tracked counter for the key, creating it if needed; it is saved with the unit of work.</summary>
 public interface ISlipCounterRepository
 {

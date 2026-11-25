@@ -19,7 +19,8 @@
         <TextBlock Text="Vehicle contains" />
         <TextBox AutomationProperties.Name="Vehicle filter" Text="{Binding Vehicle, UpdateSourceTrigger=PropertyChanged}" Width="140" />
       </StackPanel>
-      <Button Content="Search" VerticalAlignment="Bottom" Command="{Binding SearchCommand}" IsDefault="True" />
+      <Button Content="Search" VerticalAlignment="Bottom" Command="{Binding SearchCommand}" IsDefault="True" Margin="0,0,12,0" />
+      <Button Content="Preview / print slip" VerticalAlignment="Bottom" Command="{Binding PrintSelectedSlipCommand}" />
     </WrapPanel>
 
     <StackPanel DockPanel.Dock="Top">
@@ -27,7 +28,8 @@
       <TextBlock Margin="0,8,0,4" FontWeight="SemiBold" Text="{Binding Summary}" />
     </StackPanel>
 
-    <DataGrid AutomationProperties.Name="Transactions" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
+    <DataGrid AutomationProperties.Name="Transactions" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single"
+              AutoGenerateColumns="False" IsReadOnly="True"
               HeadersVisibility="Column" GridLinesVisibility="Horizontal">
       <DataGrid.Columns>
         <DataGridTextColumn Header="Slip" Binding="{Binding SlipNumber}" />

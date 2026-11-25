@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Slip rendering (QuestPDF): one document model rendered to PDF for export and to page
+       images for preview and printing, so all three always look the same. -->
+  <ItemGroup>
+    <PackageReference Include="QuestPDF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MRF.Weighment.Application\MRF.Weighment.Application.csproj" />
+  </ItemGroup>
+</Project>

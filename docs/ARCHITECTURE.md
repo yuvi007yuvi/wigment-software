@@ -21,7 +21,7 @@ Projects from the PRD's structure are added in the phase that first needs them. 
 | ClientConfiguration (done; Application → ClientConfiguration → Domain) | 2 |
 | LocalDatabase (EF Core + SQLite, migrations), Security (done; both implement Application ports) | 3 |
 | Hardware (serial/TCP + simulator; done, references only ClientConfiguration) | 5 |
-| Printing (QuestPDF) | 6 |
+| Printing (QuestPDF; done) | 6 |
 | CloudSync (Supabase) | 7 |
 | Reporting (ClosedXML/CSV/PDF) | 8 |
 | Infrastructure (backup, integrity) | 9 |
@@ -110,6 +110,14 @@ transport (Serial | TCP | Simulator) → FrameSplitter → RegexFrameParser → 
 - **Captures are taken from the monitor, never from the screen.** The reading must be live, stable, non-negative and fresh (within `MaxReadingAgeMilliseconds`).
 - **Resilience.** Reconnects with exponential backoff (1 s up to 30 s). A watchdog shows NoData when frames stop arriving, and forces a reconnect after a silence three times the no-data timeout.
 - **Simulator.** It sends the default frame format through the same splitter and parser path as real hardware, so the whole pipeline is exercised in development and training.
+
+## Slips (Phase 6)
+
+- **Data in Application, rendering in Printing.** `SlipService.PrepareAsync` produces a fully formatted `SlipData`. `SlipRenderer` only lays it out. One QuestPDF document produces the PDF and the preview/print images, so they cannot differ.
+- **Original vs duplicate.** This is decided by the count in the append-only `slip_prints` table. Print 1 is the original, and every later print or export is a duplicate.
+- **Stale previews.** `RecordPrintAsync` takes the print number shown in the preview and refuses if another print happened in between.
+- **Record before output.** Output is recorded *before* it is sent to the printer or disk. A failed print therefore makes the next print a duplicate; it never leaves two "originals".
+- **Thermal vs A4 marking.** Thermal printers get a text banner instead of a grey watermark. On A4, the watermark is drawn *behind* the content so it can never hide a weight.
 
 ## Data directory
 

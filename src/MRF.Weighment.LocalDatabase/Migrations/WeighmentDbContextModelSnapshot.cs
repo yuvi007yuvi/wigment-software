@@ -383,6 +383,58 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                     b.ToTable("slip_counters", (string)null);
                 });
 
+            modelBuilder.Entity("MRF.Weighment.Domain.Slips.SlipPrint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Output")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("output");
+
+                    b.Property<int>("PrintNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("print_number");
+
+                    b.Property<long>("PrintedAtUtc")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("printed_at_utc");
+
+                    b.Property<Guid>("PrintedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("printed_by_user_id");
+
+                    b.Property<string>("PrinterName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("printer_name");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("site_id");
+
+                    b.Property<Guid>("WeighmentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("weighment_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_slip_prints");
+
+                    b.HasIndex("WeighmentId", "PrintNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_slip_prints_weighment_id_print_number");
+
+                    b.ToTable("slip_prints", (string)null);
+                });
+
             modelBuilder.Entity("MRF.Weighment.Domain.Tenancy.Client", b =>
                 {
                     b.Property<Guid>("Id")
@@ -759,6 +811,16 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_users_clients_client_id");
+                });
+
+            modelBuilder.Entity("MRF.Weighment.Domain.Slips.SlipPrint", b =>
+                {
+                    b.HasOne("MRF.Weighment.Domain.Weighing.WeighmentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("WeighmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_slip_prints_weighment_transactions_weighment_id");
                 });
 
             modelBuilder.Entity("MRF.Weighment.Domain.Tenancy.Client", b =>
