@@ -5,6 +5,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>MRF.Weighment</AssemblyName>
     <RootNamespace>MRF.Weighment.Desktop</RootNamespace>
+    <!-- Program.Main runs the Velopack install/update hooks before WPF starts. -->
+    <StartupObject>MRF.Weighment.Desktop.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +15,7 @@
     <PackageReference Include="Serilog.Extensions.Hosting" />
     <PackageReference Include="Serilog.Settings.Configuration" />
     <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <ItemGroup>

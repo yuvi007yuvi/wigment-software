@@ -17,12 +17,23 @@ This guide covers a new weighbridge PC, from install to the first weighment. Fol
 
 **PC requirements:** Windows 10 or 11 (64-bit). You need a free COM port for the indicator, either a built-in RS-232 port or a USB-to-serial cable. Have the cable's driver installed. A printer (thermal or A4) is optional.
 
-**Option A: ready build (recommended for sites).**
-1. Download the latest `MRF.Weighment-<version>-win-x64.zip` from [GitHub Releases](https://github.com/yuvi007yuvi/wigment-software/releases/latest).
-2. Unzip it, for example to `C:\Program Files\MRF.Weighment\`.
-3. Run `MRF.Weighment.exe`. It is self-contained, so .NET doesn't need to be installed.
+**Option A: installer (recommended for sites).**
+1. Download `MRFWeighment-win-Setup.exe` from [GitHub Releases](https://github.com/yuvi007yuvi/wigment-software/releases/latest).
+2. Run it. It installs for the signed-in Windows user, adds Start menu and desktop shortcuts, and opens the app. .NET doesn't need to be installed.
 
-**Updating:** download the newer zip, close the app, and replace the files in the same folder. Your data in `%ProgramData%\MRF.Weighment\` is kept, and the database upgrades itself on the next start (it takes a backup first).
+**Automatic updates.** An installed copy checks GitHub for a new version at startup and every 6 hours, and downloads it in the background. The status bar then shows **New version ready: x.y.z** with a **Restart to update** button. Nothing restarts on its own:
+- press **Restart to update** when no weighment is in progress; the app closes, updates and opens again in a few seconds; or
+- carry on working. The update installs silently the next time the app is closed.
+
+Your data in `%ProgramData%\MRF.Weighment\` is kept. The database upgrades itself on the next start, and takes a backup first. PCs that installed v0.2.0 from the zip need to run Setup.exe once; after that they update themselves.
+
+`MRFWeighment-win-Portable.zip` is a no-install copy for testing. It does not update itself.
+
+**Releasing a new version (developers):** update `<Version>` in `Directory.Build.props`, push, then push a tag. GitHub Actions tests, builds and publishes the release. Installed PCs pick it up within 6 hours.
+
+```powershell
+git tag -a v0.4.0 -m "v0.4.0"; git push origin v0.4.0
+```
 3. Optional: right-click the exe and choose **Send to → Desktop (create shortcut)**.
 
 **Option B: build from source (developers).** You need the .NET 10 SDK.

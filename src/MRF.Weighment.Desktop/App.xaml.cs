@@ -55,6 +55,8 @@ public partial class App : System.Windows.Application
             .ConfigureServices((context, services) =>
             {
                 services.Configure<ApplicationOptions>(context.Configuration.GetSection(ApplicationOptions.SectionName));
+                services.Configure<UpdateOptions>(context.Configuration.GetSection(UpdateOptions.SectionName));
+                services.AddSingleton<AppUpdateViewModel>();
                 services.AddWeighmentApplication();
                 services.AddLocalDatabase(LocalDatabaseSetup.BuildConnectionString(DatabasePath));
                 services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -134,12 +136,14 @@ public partial class App : System.Windows.Application
         MainWindow = main;
         await mainViewModel.LoadAsync().ConfigureAwait(true);
         main.Show();
+        _host.Services.GetRequiredService<AppUpdateViewModel>().Start();
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
         if (_host is not null)
         {
+            _host.Services.GetRequiredService<AppUpdateViewModel>().ApplyOnExit();
             await _host.StopAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
 
             // Async disposal: the indicator monitor must close its port/socket cleanly.

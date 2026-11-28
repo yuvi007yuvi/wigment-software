@@ -63,10 +63,12 @@ public sealed partial class MainViewModel : ViewModelBase
         WeighingSettingsViewModel weighingSettings,
         DiagnosticsViewModel diagnostics,
         CloudSyncViewModel cloud,
+        AppUpdateViewModel updates,
         IServiceScopeFactory scopes)
         : base(scopes)
     {
         Cloud = cloud;
+        Updates = updates;
         Diagnostics = diagnostics;
         Diagnostics.Saved += async (_, _) => await LoadAsync().ConfigureAwait(true);
         WeighingSettings = weighingSettings;
@@ -111,6 +113,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public DiagnosticsViewModel Diagnostics { get; }
 
     public CloudSyncViewModel Cloud { get; }
+
+    public AppUpdateViewModel Updates { get; }
 
     public LiveWeightViewModel Live { get; }
 

@@ -204,6 +204,16 @@
               </TextBlock.Style>
             </TextBlock>
           </StackPanel>
+          <!-- App version, and a downloaded update waiting for a restart -->
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" DataContext="{Binding Updates}">
+            <StackPanel Orientation="Horizontal" Visibility="{Binding IsUpdateReady, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="{services:Tr UpdateReady}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Blue700}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ReadyVersion}" Margin="4,0,8,0" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Blue700}" VerticalAlignment="Center" />
+              <Button Command="{Binding RestartToUpdateCommand}" Content="{services:Tr UpdateRestart}" AutomationProperties.AutomationId="RestartToUpdate"
+                      Padding="8,0" MinHeight="20" FontSize="11" Margin="0,0,12,0" />
+            </StackPanel>
+            <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="{StaticResource Slate400}" VerticalAlignment="Center" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse DataContext="{Binding Cloud}">
               <Ellipse.Style>

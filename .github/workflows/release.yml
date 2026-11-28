@@ -1,7 +1,10 @@
 # Builds the Windows app and publishes it as a GitHub Release when a version tag is pushed.
-#   git tag v0.2.0
-#   git push origin v0.2.0
-# The download appears under Releases as MRF.Weighment-<version>-win-x64.zip.
+#   git tag -a v0.3.0 -m "v0.3.0"
+#   git push origin v0.3.0
+# The release holds Velopack packages:
+#   MRFWeighment-win-Setup.exe     first install on a new PC
+#   MRFWeighment-win-Portable.zip  no-install copy (does not auto-update)
+#   *.nupkg + releases.win.json    what installed copies download to update themselves
 name: Release
 
 on:
@@ -10,6 +13,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  VPK_VERSION: 1.2.161
 
 jobs:
   release:
@@ -28,11 +34,28 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
+          "VERSION=$version" >> $env:GITHUB_ENV
           dotnet publish src/MRF.Weighment.Desktop -c Release -r win-x64 --self-contained `
-            -p:PublishSingleFile=true -p:DebugType=none -p:Version=$version -o publish\MRF.Weighment
-          Compress-Archive -Path publish\MRF.Weighment -DestinationPath "MRF.Weighment-$version-win-x64.zip"
+            -p:DebugType=none -p:Version=$version -o publish
+
+      - name: Package with Velopack
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version $env:VPK_VERSION
+          # Previous release, so installed PCs can download a small delta instead of the full app.
+          vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token "${{ secrets.GITHUB_TOKEN }}" -o Releases
+          if ($LASTEXITCODE -ne 0) { Write-Host "No earlier Velopack release; building full package only."; $global:LASTEXITCODE = 0 }
+          vpk pack --packId MRFWeighment --packVersion $env:VERSION --packDir publish --mainExe MRF.Weighment.exe `
+            --packTitle "WeighT360Pro" -o Releases
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: MRF.Weighment-*-win-x64.zip
+          files: |
+            Releases/*-Setup.exe
+            Releases/*-Portable.zip
+            Releases/*.nupkg
+            Releases/releases.win.json
+            Releases/RELEASES
+            Releases/assets.win.json
+          fail_on_unmatched_files: false
           generate_release_notes: true

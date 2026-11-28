@@ -40,6 +40,8 @@ public sealed class Localizer : INotifyPropertyChanged
         ["CloudNotConfigured"] = ("Cloud sync not configured", "क्लाउड सिंक कॉन्फ़िगर नहीं"),
         ["CloudSync"] = ("Cloud Sync", "क्लाउड सिंक"),
         ["LanguageButton"] = ("हिन्दी", "English"),
+        ["UpdateReady"] = ("New version ready:", "नया संस्करण तैयार:"),
+        ["UpdateRestart"] = ("Restart to update", "अपडेट के लिए पुनः आरंभ करें"),
 
         // Weighment screen (WSMS)
         ["WeighmentEntry"] = ("Weighment Entry", "वजन प्रविष्टि"),
