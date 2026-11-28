@@ -36,6 +36,9 @@ public sealed partial class CloudSyncViewModel : ViewModelBase
     [ObservableProperty] private string _projectUrl = string.Empty;
     [ObservableProperty] private string _anonKey = string.Empty;
     [ObservableProperty] private string _email = string.Empty;
+
+    /// <summary>One-time code from the Super Admin; registers this PC's ids automatically. Not needed once registered.</summary>
+    [ObservableProperty] private string _registrationCode = string.Empty;
     [ObservableProperty] private bool _hasSavedPassword;
     [ObservableProperty] private string? _lastResult;
 
@@ -76,7 +79,10 @@ public sealed partial class CloudSyncViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var error = await _engine.TestAsync(settings).ConfigureAwait(true);
+            var enrollment = string.IsNullOrWhiteSpace(RegistrationCode)
+                ? null
+                : new Enrollment(RegistrationCode.Trim(), _session.ClientId, _session.SiteId, _session.InstallationId);
+            var error = await _engine.TestAsync(settings, enrollment).ConfigureAwait(true);
             if (error is not null)
             {
                 ErrorMessage = error;
@@ -86,7 +92,10 @@ public sealed partial class CloudSyncViewModel : ViewModelBase
             _store.Save(settings);
             _engine.ResetClient();
             HasSavedPassword = true;
-            LastResult = "Connected. Settings saved; sync starts now.";
+            LastResult = enrollment is null
+                ? "Connected. Settings saved; sync starts now."
+                : "Registered and connected. Settings saved; sync starts now.";
+            RegistrationCode = string.Empty;
             _engine.RequestSync();
         }
         finally

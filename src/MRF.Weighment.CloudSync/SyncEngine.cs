@@ -127,7 +127,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
     /// Signs in with <paramref name="settings"/> and sends a heartbeat, without saving anything.
     /// Returns null on success, otherwise a message for the screen.
     /// </summary>
-    public async Task<string?> TestAsync(CloudSettings settings, CancellationToken cancellationToken = default)
+    public async Task<string?> TestAsync(CloudSettings settings, Enrollment? enrollment = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
         try
@@ -136,6 +136,11 @@ public sealed partial class SyncEngine : IAsyncDisposable
             var client = _clientFactory(settings);
             try
             {
+                if (enrollment is not null)
+                {
+                    await client.EnrollAsync(enrollment, cancellationToken).ConfigureAwait(false);
+                }
+
                 await client.HeartbeatAsync(0, _appVersion, cancellationToken).ConfigureAwait(false);
             }
             finally

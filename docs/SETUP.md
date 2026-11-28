@@ -1,0 +1,167 @@
+# WeighT360Pro (MRF Weighment): Setup guide
+
+This guide covers a new weighbridge PC, from install to the first weighment. Follow the steps in order.
+
+| Step | Who | Time |
+|---|---|---|
+| 1. Install the app | Site IT | 5 min |
+| 2. First-run setup | Site admin | 5 min |
+| 3. Connect the weighbridge indicator (auto-detect) | Site admin | 5–15 min |
+| 4. Weighing settings and masters | Site admin | 15 min |
+| 5. Cloud sync (optional) | Super Admin + site admin | 10 min |
+| 6. Test weighment and go-live checks | Site admin | 10 min |
+
+---
+
+## 1. Install the app
+
+**PC requirements:** Windows 10 or 11 (64-bit). You need a free COM port for the indicator, either a built-in RS-232 port or a USB-to-serial cable. Have the cable's driver installed. A printer (thermal or A4) is optional.
+
+**Option A: ready build (recommended for sites).**
+1. Download the latest `MRF.Weighment-<version>-win-x64.zip` from [GitHub Releases](https://github.com/yuvi007yuvi/wigment-software/releases/latest).
+2. Unzip it, for example to `C:\Program Files\MRF.Weighment\`.
+3. Run `MRF.Weighment.exe`. It is self-contained, so .NET doesn't need to be installed.
+
+**Updating:** download the newer zip, close the app, and replace the files in the same folder. Your data in `%ProgramData%\MRF.Weighment\` is kept, and the database upgrades itself on the next start (it takes a backup first).
+3. Optional: right-click the exe and choose **Send to → Desktop (create shortcut)**.
+
+**Option B: build from source (developers).** You need the .NET 10 SDK.
+
+```powershell
+dotnet test MRF.Weighment.sln
+```
+
+```powershell
+dotnet publish src/MRF.Weighment.Desktop -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist\MRF.Weighment
+```
+
+To run the app straight from source:
+
+```powershell
+dotnet run --project src/MRF.Weighment.Desktop
+```
+
+**Where data lives:** `%ProgramData%\MRF.Weighment\` holds the database `weighment.db`, the `logs\` folder and `backups\`. Include this folder in the PC's backup.
+
+> **Testing without touching real data:** set `MRF_WEIGHMENT_DATA_DIR` to a scratch folder before you start the app. Test data then never mixes with a real installation:
+> ```powershell
+> $env:MRF_WEIGHMENT_DATA_DIR = "C:\Temp\weighment-test"; dotnet run --project src/MRF.Weighment.Desktop
+> ```
+
+---
+
+## 2. First-run setup
+
+The first time the app starts, it shows the **Setup** screen. Fill in:
+
+- **Client:** code, name, address, phone and email.
+- **Site:** code, name and **time zone**. Check the time zone; slips and reports use it.
+- **Installation code:** a short code for this PC, such as `A1`. If a site has more than one weighbridge PC, give each one a **different** code. Slip numbers include it, so two offline PCs never issue the same slip number.
+- **First administrator:** username, display name and password.
+
+Press **Set up**, then sign in as that administrator.
+
+---
+
+## 3. Connect the weighbridge indicator
+
+### 3a. Physical connection
+1. Connect the indicator's serial output to the PC.
+2. Open **Device Manager → Ports (COM & LPT)** and note the COM port, such as `COM3`. If no port is listed, install the USB-serial driver.
+3. In the indicator's setup menu, set the serial output to **Continuous** if it has that option. Most indicators are easiest to use this way. Demand mode also works (see below).
+
+### 3b. Auto-detect the port and baud rate (recommended)
+1. Go to **Diagnostics** (left menu).
+2. If possible, put a load on the weighbridge, or have a person stand on it. A non-zero, changing weight makes detection more reliable.
+3. Press **Scan COM ports**. The scanner:
+   - pauses the live indicator connection, because a COM port can only be opened once;
+   - listens on **each COM port** at **9600, 2400, 4800, 1200 and 19200 baud**, about 3 s each, and picks the combination that gives clean weight readings;
+   - if every port is silent (a demand-mode indicator), sends common safe "send weight" requests (`P`, `R`, `W`, `S`, `Q`, `ENQ`, `SI`, `READ` and others). **Commands that could zero, tare or clear the indicator are never sent.**
+4. When it finishes, the summary shows, for example, *"Weighbridge found on COM3 @ 9600 (listen). Sample weights: …"*. Check that the sample weights match the indicator's display.
+5. Select that row and press **Use selected**. The port, baud rate, any request command and a generic frame format are saved for this site, and the live connection restarts.
+6. Open **Weighment** and check that the live weight follows the indicator.
+
+**If the scan finds nothing:**
+- Check the cable. Some indicators need a null-modem (crossed) cable.
+- Set the indicator's output to **Continuous**, or look up its request command in the manual.
+- Look at **Raw indicator data** on the same page. If bytes arrive but no weight is parsed, the indicator uses an unusual format (see 3c).
+- In **Hardware**, try turning on **Raise DTR** and **Raise RTS**. Many USB-serial cables send nothing until these are on.
+- Close any other program that holds the COM port, such as an old weighbridge program or a terminal app.
+
+### 3c. Manual settings (Hardware page)
+Use **Hardware** to fine-tune what the scan set, or to enter everything by hand:
+- **Connection:** Serial, TCP/IP (for network indicators) or **Simulator** (training, or testing with no scale).
+- **Serial:** COM port, baud rate (1200 to 115200), data bits, parity, stop bits, DTR/RTS.
+- **Frame format:** use *Generic format (first number)* for most indicators. If yours sends something unusual, capture a few frames from Diagnostics and enter a custom pattern. Also set the unit, implied decimals, and *digits reversed* (for indicators that send e.g. `=0021000` meaning 1200).
+- **Demand mode:** the request command and how often to send it (ms). Single letters that could zero or tare (Z, T, C, H, K, U, N, M) are refused.
+- **Stable weight detection:** software (spread threshold in kg over a time window), the indicator's own stable flag, or both.
+
+Press **Save hardware settings**.
+
+---
+
+## 4. Weighing settings and masters
+
+1. **Settings:** choose the weighing method, which is two-pass (gross then tare, or the reverse) or single-pass with a stored tare. Also choose the weighment screen layout and the slip options for this site.
+2. Add the masters on the matching menu pages: **Vehicles** (with stored tare, if you use single-pass), **Vehicle types**, **Materials**, **Sources** and **Destinations**.
+3. Create operator accounts for the people who will weigh. Operators see only the screens their role allows.
+
+---
+
+## 5. Cloud sync (optional)
+
+The app is offline-first. Weighments are always saved locally and uploaded when the internet is available.
+
+**Super Admin, once per Supabase project:** in the Supabase **SQL Editor**, run these two files in order. Both are safe to run again.
+1. `supabase/migrations/20261125000001_w360_sync.sql`
+2. `supabase/migrations/20261126000001_w360_enrollment.sql`
+
+**Super Admin, once per PC:**
+1. Under **Authentication → Users → Add user**, create a user for the PC, such as `install-a1.site1@yourcompany.in`, with a strong password and *Auto Confirm User* turned on.
+2. Create a one-time registration code in the SQL Editor. It is valid for 7 days:
+   ```sql
+   select w360.new_enrollment_code();                 -- new client
+   select w360.new_enrollment_code('<client uuid>');  -- PC joining an existing client
+   ```
+
+**On the PC (Cloud sync page):** enter the
+- Supabase project URL (`https://<project>.supabase.co`);
+- **anon / publishable** key. Never use the `service_role` key;
+- installation email and password;
+- registration code (first time only).
+
+Then press **Save & test**. The credentials are stored encrypted on the PC. *Sync status* should show the PC as connected.
+
+The manual registration method, plus monitoring and revoking a PC, is described in [supabase/admin/README.md](../supabase/admin/README.md).
+
+---
+
+## 6. Test weighment and go-live checks
+
+1. **Training without a scale:** in **Hardware**, set Connection to **Simulator**. The live panel then has buttons that put a simulated truck on or off the scale. Use them to practise a complete weighment and print a slip. **Switch back to Serial before going live.**
+2. **Real test:** weigh a vehicle with a known weight, or a test load. Compare the reading on screen, on the indicator display and on the printed slip.
+3. Check the slip: the slip number format, site name, date/time (correct time zone), vehicle, material, source/destination, and gross/tare/net.
+4. The first print of a slip is the **original**. Any reprint is marked **duplicate**. This is expected.
+5. If cloud sync is set up, confirm the test weighment appears in the cloud. In the Supabase SQL Editor: `select * from w360.installation_heartbeats;`
+6. Disconnect the indicator cable for a moment. The live panel should show **No data**, then reconnect by itself when you plug the cable back in.
+
+### Go-live checklist
+- [ ] Live weight matches the indicator display (empty and loaded)
+- [ ] Weight turns *stable* only when the weight has settled
+- [ ] Connection is **Serial / TCP**, not Simulator
+- [ ] Each PC at the site has a unique installation code
+- [ ] Printer prints a readable slip
+- [ ] `%ProgramData%\MRF.Weighment\` is included in the PC's backup
+- [ ] Operators have their own accounts (no shared admin login)
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| No COM ports listed | USB-serial driver. Check Device Manager → Ports. |
+| Port "in use" or "access denied" | Another program holds the port. Close it, or restart the PC. |
+| Weight jumps or shows garbage | Wrong baud rate or parity. Run **Scan COM ports** again. |
+| Weight never turns stable | Raise the stability threshold, or lower the window, in Hardware. |
+| Weight is 10× or 100× off | Set **Implied decimals** and **Unit** in Hardware. |
+| Cloud: "sign in first" / unauthorized | Check the email, password, anon key and registration code. Ask the Super Admin whether the code was used or expired. |
+| Anything else | The logs are in `%ProgramData%\MRF.Weighment\logs\`. Send the latest log to support. |

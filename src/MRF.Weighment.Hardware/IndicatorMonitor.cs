@@ -111,15 +111,16 @@ public sealed partial class IndicatorMonitor : IAsyncDisposable
             return false;
         }
 
-        if (!live.IsStable)
-        {
-            reason = "The weight is not stable yet.";
-            return false;
-        }
-
+        // Negative first: it is never capturable, stable or not, and tells the operator what to fix.
         if (live.Kilograms.Value < 0)
         {
             reason = "The indicator shows a negative weight. Check the zero.";
+            return false;
+        }
+
+        if (!live.IsStable)
+        {
+            reason = "The weight is not stable yet.";
             return false;
         }
 

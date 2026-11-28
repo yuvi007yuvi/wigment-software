@@ -18,6 +18,10 @@
           <PasswordBox x:Name="PasswordBox" AutomationProperties.Name="Installation password" />
           <TextBlock Foreground="{StaticResource Slate500}" FontSize="11" Text="A password is saved. Leave empty to keep it."
                      Visibility="{Binding HasSavedPassword, Converter={StaticResource BoolToVisibility}}" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="REGISTRATION CODE (first time only)" />
+          <TextBox AutomationProperties.Name="Registration code" Text="{Binding RegistrationCode, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" FontFamily="Consolas" />
+          <TextBlock Foreground="{StaticResource Slate500}" FontSize="11" TextWrapping="Wrap"
+                     Text="From the Super Admin. Links this PC's ids to the cloud account automatically. Leave empty if this PC is already registered." />
           <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
           <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
           <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
@@ -41,7 +45,7 @@
           <StackPanel>
             <TextBlock Style="{StaticResource CardTitle}" Text="Registration ids" />
             <TextBlock Foreground="{StaticResource Slate600}" TextWrapping="Wrap" Margin="0,0,0,8"
-                       Text="The Super Admin puts these in the installation account's app_metadata (see supabase/admin/README.md)." />
+                       Text="Registered automatically with a registration code. Shown here for support." />
             <TextBlock Style="{StaticResource FieldLabel}" Text="CLIENT ID" />
             <TextBox IsReadOnly="True" Text="{Binding ClientId, Mode=OneWay}" FontFamily="Consolas" />
             <TextBlock Style="{StaticResource FieldLabel}" Text="SITE ID" />

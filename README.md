@@ -4,6 +4,10 @@ A configurable, multi-client, offline-first weighbridge management platform. It 
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for design decisions and [docs/PHASES.md](docs/PHASES.md) for progress.
 
+## Download
+
+Get the latest Windows build from [Releases](https://github.com/yuvi007yuvi/wigment-software/releases/latest), and follow [docs/SETUP.md](docs/SETUP.md).
+
 ## Prerequisites
 
 - Windows 10/11 x64

@@ -86,6 +86,36 @@ public class SupabaseSyncClientTests
     }
 
     [Fact]
+    public async Task Enroll_sends_code_and_ids_then_refreshes_the_token_for_the_new_claims()
+    {
+        var tokens = 0;
+        var handler = new StubHandler((req, body) =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/auth/v1/token")
+            {
+                tokens++;
+                return Token("t" + tokens);
+            }
+
+            return Json("\"registered\"");
+        });
+        using var client = new SupabaseSyncClient(new HttpClient(handler), Settings, TimeProvider.System);
+        var ids = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await client.EnrollAsync(new Enrollment(" abcd-1234-ef56 ", ids.Item1, ids.Item2, ids.Item3), CancellationToken.None);
+        await client.HeartbeatAsync(0, "1.0", CancellationToken.None);
+
+        var enroll = handler.Calls.Single(c => c.Request.RequestUri!.AbsolutePath == "/rest/v1/rpc/w360_enroll");
+        Assert.Contains("\"p_code\":\"abcd-1234-ef56\"", enroll.Body, StringComparison.Ordinal);
+        Assert.Contains(ids.Item3.ToString(), enroll.Body, StringComparison.Ordinal);
+        Assert.Equal("Bearer t1", enroll.Request.Headers.Authorization!.ToString());
+
+        var heartbeat = handler.Calls.Single(c => c.Request.RequestUri!.AbsolutePath == "/rest/v1/rpc/w360_heartbeat");
+        Assert.Equal("Bearer t2", heartbeat.Request.Headers.Authorization!.ToString());
+        Assert.Contains(handler.Calls, c => c.Request.RequestUri!.Query.Contains("refresh_token", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Wrong_password_is_an_authorisation_error()
     {
         var handler = new StubHandler((_, _) => Json("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest));

@@ -48,6 +48,18 @@ public sealed class SupabaseSyncClient : ICloudSyncClient, IDisposable
     public Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken) =>
         RpcAsync<JsonNode>("w360_heartbeat", new { p_pending_count = pendingCount, p_app_version = appVersion }, cancellationToken);
 
+    public async Task EnrollAsync(Enrollment enrollment, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(enrollment);
+        await RpcAsync<JsonNode>(
+            "w360_enroll",
+            new { p_code = enrollment.Code.Trim(), p_client_id = enrollment.ClientId, p_site_id = enrollment.SiteId, p_installation_id = enrollment.InstallationId },
+            cancellationToken).ConfigureAwait(false);
+
+        // The ids are now in app_metadata; the next call refreshes the token to carry them.
+        _accessToken = null;
+    }
+
     public void Dispose() => _tokenLock.Dispose();
 
     private async Task<T> RpcAsync<T>(string function, object body, CancellationToken cancellationToken)

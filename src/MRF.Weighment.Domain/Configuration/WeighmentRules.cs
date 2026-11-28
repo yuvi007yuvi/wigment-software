@@ -25,6 +25,19 @@ public enum WeighmentField
     Destination = 64,
 }
 
+/// <summary>How the weighment screen is laid out (the weighing rules are the same).</summary>
+public enum WeighmentScreenLayout
+{
+    /// <summary>All fields: direction, sequence, supplier/customer, remarks, unregistered vehicles; open list below.</summary>
+    Standard = 0,
+
+    /// <summary>
+    /// WSMS look: only the fields WSMS shows. Single pass gives "Generate Slip"; two pass gives
+    /// "Step 1: Gross" / "Final Slip (Step 2)" with a Pending Tare Vehicles panel and a tare box.
+    /// </summary>
+    Simple = 1,
+}
+
 /// <summary>
 /// Per-site weighment configuration. Instances come from the client configuration
 /// profile; the defaults below are permissive and must be reviewed per client.
@@ -62,6 +75,16 @@ public sealed record WeighmentRules
 
     public WeighmentField RequiredFields { get; init; } = WeighmentField.None;
 
+    public WeighmentScreenLayout ScreenLayout { get; init; } = WeighmentScreenLayout.Standard;
+
+    /// <summary>What this client calls the source field, e.g. "Ward and Work" or "Customer Name". Null = "Source".</summary>
+    public string? SourceLabel { get; init; }
+
+    /// <summary>Menu name of the source master, e.g. "Ward and Work" or "Customer Master". Null = "Sources".</summary>
+    public string? SourceMenuLabel { get; init; }
+
+    public const int LabelMaxLength = 40;
+
     public void EnsureValid()
     {
         if (!InwardEnabled && !OutwardEnabled)
@@ -72,6 +95,11 @@ public sealed record WeighmentRules
         if (!ManualEntryAllowed && !AutomaticCaptureAllowed)
         {
             throw new DomainException("rules.no_capture_mode", "At least one weight capture mode must be enabled.");
+        }
+
+        if (SourceLabel?.Length > LabelMaxLength || SourceMenuLabel?.Length > LabelMaxLength)
+        {
+            throw new DomainException("rules.label_too_long", $"Labels may be at most {LabelMaxLength} characters.");
         }
 
         if (MaximumWeight is { } max && max <= MinimumWeight)

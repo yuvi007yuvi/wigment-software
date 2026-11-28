@@ -36,10 +36,13 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         _slips = slips;
         Live = live;
         Live.Updated += (_, _) => RecalculateSummary();
+        OpenWeighments.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoPending));
         Localizer.Instance.PropertyChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(MethodLabel));
             OnPropertyChanged(nameof(PartyLabel));
+            OnPropertyChanged(nameof(SourceLabel));
+            OnPropertyChanged(nameof(Step1Label));
         };
     }
 
@@ -69,10 +72,43 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     public ObservableCollection<WeighmentRow> OpenWeighments { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsTwoPass), nameof(MethodLabel))]
+    [NotifyPropertyChangedFor(nameof(IsTwoPass), nameof(MethodLabel), nameof(IsStandardSingle), nameof(IsStandardTwo), nameof(IsSimpleSingle), nameof(IsSimpleTwo), nameof(ShowManualGross), nameof(ShowManualFirst), nameof(ShowTypeThenVehicle))]
     private bool _isSinglePass;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStandard), nameof(IsStandardSingle), nameof(IsStandardTwo), nameof(IsSimpleSingle), nameof(IsSimpleTwo), nameof(ShowManualGross), nameof(ShowManualFirst), nameof(ShowTypeThenVehicle))]
+    private bool _isSimple;
+
     public bool IsTwoPass => !IsSinglePass;
+
+    public bool IsStandard => !IsSimple;
+
+    public bool IsStandardSingle => IsStandard && IsSinglePass;
+
+    public bool IsStandardTwo => IsStandard && IsTwoPass;
+
+    /// <summary>WSMS one-step layout (e.g. Nature Green): Generate Slip.</summary>
+    public bool IsSimpleSingle => IsSimple && IsSinglePass;
+
+    /// <summary>WSMS two-step layout (e.g. Aligarh): Step 1 Gross, Pending Tare Vehicles, Final Slip.</summary>
+    public bool IsSimpleTwo => IsSimple && IsTwoPass;
+
+    /// <summary>Vehicle type filter before the vehicle; the two-step layout shows vehicle first, type auto-filled.</summary>
+    public bool ShowTypeThenVehicle => !IsSimpleTwo;
+
+    public bool ShowManualGross => IsSinglePass || IsSimple;
+
+    public bool ShowManualFirst => IsStandardTwo;
+
+    /// <summary>Configured name of the source field ("Ward and Work", "Customer Name", ...).</summary>
+    public string SourceLabel => (string.IsNullOrWhiteSpace(_rules.SourceLabel) ? Localizer.Instance["Source"] : _rules.SourceLabel).ToUpper(CultureInfo.CurrentCulture);
+
+    public string Step1Label => _rules.DefaultSequence == WeighmentSequence.GrossFirst ? Localizer.Instance["Step1Gross"] : Localizer.Instance["Step1Tare"];
+
+    /// <summary>Two-step layout: the second weight (tare, typed or captured from the indicator).</summary>
+    [ObservableProperty] private string _tareText = string.Empty;
+
+    private decimal? _capturedTareKg;
 
     public string MethodLabel => Localizer.Instance[IsSinglePass ? "MethodSingle" : "MethodTwo"];
 
@@ -130,6 +166,8 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
     public bool HasSelection => SelectedOpen is not null;
 
+    public bool HasNoPending => OpenWeighments.Count == 0;
+
     public bool HasLastCompleted => LastCompletedId is not null && CanPrint;
 
     public string PartyLabel => Localizer.Instance[Direction == WeighmentDirection.Inward ? "Supplier" : "Customer"].ToUpper(CultureInfo.CurrentCulture);
@@ -141,6 +179,9 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         UnitLabel = Format.UnitLabel;
         _rules = site.Configuration.Weighment;
         IsSinglePass = _rules.Method == WeighmentMethod.SinglePassStoredTare;
+        IsSimple = _rules.ScreenLayout == WeighmentScreenLayout.Simple;
+        OnPropertyChanged(nameof(SourceLabel));
+        OnPropertyChanged(nameof(Step1Label));
 
         var p = _session.Permissions;
         ManualEntryAllowed = _rules.ManualEntryAllowed && p.Contains(Permission.EnterManualWeight);
@@ -168,7 +209,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
         Direction = Directions.FirstOrDefault();
         Sequence = _rules.DefaultSequence;
-        CanChooseSequence = IsTwoPass && _rules.AllowSequenceOverride;
+        CanChooseSequence = IsStandardTwo && _rules.AllowSequenceOverride;
 
         await RunAsync<FleetService>(async fleet =>
         {
@@ -217,6 +258,100 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     partial void OnManualGrossTextChanged(string value) => RecalculateSummary();
 
     partial void OnTareOverrideTextChanged(string value) => RecalculateSummary();
+
+    partial void OnTareTextChanged(string value) => RecalculateSummary();
+
+    partial void OnSelectedOpenChanged(WeighmentRow? value)
+    {
+        if (!IsSimpleTwo)
+        {
+            return;
+        }
+
+        // Pending vehicle picked: show its details; the tare is captured fresh.
+        TareText = string.Empty;
+        _capturedTareKg = null;
+        if (value is not null)
+        {
+            SelectedVehicle = _allVehicles.FirstOrDefault(v => v.Number == value.Vehicle);
+            VehicleNumber = value.Vehicle;
+            DriverName = value.Driver;
+        }
+
+        RecalculateSummary();
+    }
+
+    // ---------------- WSMS two-step layout ----------------
+
+    /// <summary>"Step 1: Gross": hold the loaded vehicle in the Pending Tare Vehicles list.</summary>
+    [RelayCommand]
+    private async Task SaveStep1Async()
+    {
+        LastResult = null;
+        if (SelectedVehicle is null)
+        {
+            ErrorMessage = "Select a vehicle.";
+            return;
+        }
+
+        if (TryGetGross(out var weight))
+        {
+            await StartTwoPassAsync(weight).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>"Capture Tare": copy the stable indicator weight into the tare box.</summary>
+    [RelayCommand]
+    private void CaptureTare()
+    {
+        ErrorMessage = null;
+        if (!Live.Monitor.TryGetCapturableWeight(out var kg, out var reason))
+        {
+            ErrorMessage = reason;
+            return;
+        }
+
+        _capturedTareKg = kg;
+        TareText = Format.Weight(kg);
+    }
+
+    /// <summary>"Final Slip (Step 2)": complete the selected pending vehicle with the tare and print.</summary>
+    [RelayCommand]
+    private async Task FinalSlipAsync()
+    {
+        LastResult = null;
+        if (SelectedOpen is null)
+        {
+            ErrorMessage = "Select a vehicle from Pending Tare Vehicles.";
+            return;
+        }
+
+        CapturedWeight weight;
+        if (string.IsNullOrWhiteSpace(TareText))
+        {
+            if (!Live.Monitor.TryGetCapturableWeight(out var live, out var reason))
+            {
+                ErrorMessage = reason;
+                return;
+            }
+
+            weight = new CapturedWeight(live, WeightCaptureMode.Automatic, WasStable: true);
+        }
+        else if (!Format.TryParseWeight(TareText, out var kg, out var error))
+        {
+            ErrorMessage = "Tare: " + error;
+            return;
+        }
+        else
+        {
+            // An unchanged captured value is an indicator reading; anything typed is manual.
+            weight = _capturedTareKg == kg
+                ? new CapturedWeight(kg, WeightCaptureMode.Automatic, WasStable: true)
+                : new CapturedWeight(kg, WeightCaptureMode.Manual, WasStable: false);
+        }
+
+        await CompleteTwoPassAsync(weight).ConfigureAwait(true);
+    }
 
     // ---------------- Single pass ----------------
 
@@ -423,7 +558,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     {
         LastResult = $"Slip {result.SlipNumber} completed: gross {Format.WeightWithUnit(result.GrossKg)}, tare {Format.WeightWithUnit(result.TareKg)}, net {Format.WeightWithUnit(result.NetKg)}.";
         LastCompletedId = result.Id;
-        if (IsSinglePass)
+        if (IsSinglePass || IsSimpleTwo)
         {
             ResetForm();
         }
@@ -467,18 +602,31 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         InfoDriver = string.IsNullOrWhiteSpace(DriverName) ? v?.DriverName ?? "-" : DriverName;
 
         decimal? tare = null;
-        if (!string.IsNullOrWhiteSpace(TareOverrideText) && Format.TryParseWeight(TareOverrideText, out var overrideKg, out _))
+        decimal? gross;
+        if (IsSimpleTwo && SelectedOpen is { } pending)
         {
-            tare = overrideKg;
+            // Pending vehicle: the held first weight, and the tare being captured now.
+            decimal? second = Format.TryParseWeight(TareText, out var typed, out _) ? typed : Live.Kilograms;
+            decimal? first = pending.Item.FirstWeightKg;
+            (gross, tare) = pending.Item.Sequence == WeighmentSequence.GrossFirst
+                ? (first, second)
+                : (second, first);
         }
-        else if (IsSinglePass)
+        else
         {
-            tare = v?.EffectiveTareKg;
-        }
+            if (!string.IsNullOrWhiteSpace(TareOverrideText) && Format.TryParseWeight(TareOverrideText, out var overrideKg, out _))
+            {
+                tare = overrideKg;
+            }
+            else if (IsSinglePass)
+            {
+                tare = v?.EffectiveTareKg;
+            }
 
-        decimal? gross = ManualMode
-            ? (Format.TryParseWeight(ManualGrossText, out var manual, out _) ? manual : null)
-            : Live.Kilograms;
+            gross = ManualMode
+                ? (Format.TryParseWeight(ManualGrossText, out var manual, out _) ? manual : null)
+                : Live.Kilograms;
+        }
 
         InfoTare = tare is { } t ? Format.WeightWithUnit(t) : "-";
         SummaryGross = gross is { } g ? (g < 0 ? $"Under zero ({Format.Weight(-g)})" : Format.WeightWithUnit(g)) : Format.WeightWithUnit(0);
@@ -514,6 +662,13 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         FirstWeightText = string.Empty;
         ManualGrossText = string.Empty;
         TareOverrideText = string.Empty;
+        TareText = string.Empty;
+        _capturedTareKg = null;
+        if (IsSimpleTwo)
+        {
+            SelectedOpen = null;
+        }
+
         RecalculateSummary();
     }
 

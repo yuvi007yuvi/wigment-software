@@ -85,7 +85,16 @@ public interface ICloudSyncClient
     Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken);
 
     Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registers this installation's ids on its cloud account with a one-time code from the Super Admin.
+    /// Later calls carry the new claims.
+    /// </summary>
+    Task EnrollAsync(Enrollment enrollment, CancellationToken cancellationToken);
 }
+
+/// <summary>A one-time registration code plus the local ids it registers.</summary>
+public sealed record Enrollment(string Code, Guid ClientId, Guid SiteId, Guid InstallationId);
 
 /// <summary>The cloud refused the request for a reason retrying will not fix (bad credentials, not registered, …).</summary>
 public sealed class CloudAuthorizationException : Exception

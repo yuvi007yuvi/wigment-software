@@ -4,11 +4,17 @@ using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Application.Configuration;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Desktop.Services;
+using MRF.Weighment.Domain.Configuration;
 using MRF.Weighment.Domain.Weighing;
 
 namespace MRF.Weighment.Desktop.ViewModels;
 
 public sealed record MethodOption(WeighmentMethod Method, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record LayoutOption(WeighmentScreenLayout Layout, string Label)
 {
     public override string ToString() => Label;
 }
@@ -31,7 +37,16 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         new(WeighmentMethod.TwoPass, "Two pass – first weight and second weight"),
     ];
 
+    public IReadOnlyList<LayoutOption> Layouts { get; } =
+    [
+        new(WeighmentScreenLayout.Simple, "WSMS screen – single pass: Generate Slip; two pass: Step 1 Gross + Pending Tare Vehicles"),
+        new(WeighmentScreenLayout.Standard, "Full screen – direction, sequence, supplier/customer, remarks"),
+    ];
+
     [ObservableProperty] private MethodOption? _method;
+    [ObservableProperty] private LayoutOption? _layout;
+    [ObservableProperty] private string _sourceLabel = string.Empty;
+    [ObservableProperty] private string _sourceMenuLabel = string.Empty;
     [ObservableProperty] private bool _allowTareOverride;
     [ObservableProperty] private bool _manualEntryAllowed;
     [ObservableProperty] private bool _automaticCaptureAllowed;
@@ -44,6 +59,9 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         _site = site;
         var rules = site.Configuration.Weighment;
         Method = Methods.First(m => m.Method == rules.Method);
+        Layout = Layouts.First(l => l.Layout == rules.ScreenLayout);
+        SourceLabel = rules.SourceLabel ?? string.Empty;
+        SourceMenuLabel = rules.SourceMenuLabel ?? string.Empty;
         AllowTareOverride = rules.AllowTareOverride;
         ManualEntryAllowed = rules.ManualEntryAllowed;
         AutomaticCaptureAllowed = rules.AutomaticCaptureAllowed;
@@ -63,6 +81,9 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         var rules = _site.Configuration.Weighment with
         {
             Method = Method.Method,
+            ScreenLayout = Layout?.Layout ?? WeighmentScreenLayout.Standard,
+            SourceLabel = string.IsNullOrWhiteSpace(SourceLabel) ? null : SourceLabel.Trim(),
+            SourceMenuLabel = string.IsNullOrWhiteSpace(SourceMenuLabel) ? null : SourceMenuLabel.Trim(),
             AllowTareOverride = AllowTareOverride,
             ManualEntryAllowed = ManualEntryAllowed,
             AutomaticCaptureAllowed = AutomaticCaptureAllowed,

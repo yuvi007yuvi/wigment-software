@@ -31,6 +31,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="16" />
           <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
         <!-- ============ Left: Weighment entry ============ -->
@@ -59,7 +60,7 @@
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
-              <StackPanel Grid.Row="0" Grid.Column="0">
+              <StackPanel Grid.Row="0" Grid.Column="0" Visibility="{Binding IsStandard, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper Direction}" />
                 <ComboBox AutomationProperties.Name="Direction" ItemsSource="{Binding Directions}" SelectedItem="{Binding Direction}" />
               </StackPanel>
@@ -68,18 +69,26 @@
                 <ComboBox AutomationProperties.Name="Sequence" ItemsSource="{Binding Sequences}" SelectedItem="{Binding Sequence}" />
               </StackPanel>
 
-              <StackPanel Grid.Row="1" Grid.Column="0">
+              <StackPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding ShowTypeThenVehicle, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleType}" />
                 <ComboBox AutomationProperties.Name="Vehicle type" ItemsSource="{Binding VehicleTypes}" SelectedItem="{Binding VehicleTypeFilter}" />
-
               </StackPanel>
-              <StackPanel Grid.Row="1" Grid.Column="2">
+              <StackPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding ShowTypeThenVehicle, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleSearch}" />
                 <ComboBox AutomationProperties.Name="Vehicle" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
                           IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
               </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleSearch}" />
+                <ComboBox AutomationProperties.Name="Vehicle (two-step)" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
+                          IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleType}" />
+                <TextBox AutomationProperties.Name="Vehicle type (auto)" Text="{Binding InfoType, Mode=OneWay}" IsReadOnly="True" Foreground="{StaticResource Slate500}" Background="{StaticResource Slate50}" />
+              </StackPanel>
 
-              <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Visibility="{Binding IsStandardTwo, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper UnregisteredVehicle}" />
                 <TextBox AutomationProperties.Name="Vehicle number" Text="{Binding VehicleNumber, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
               </StackPanel>
@@ -94,7 +103,7 @@
               </StackPanel>
 
               <StackPanel Grid.Row="4" Grid.Column="0">
-                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper Source}" />
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding SourceLabel}" />
                 <ComboBox AutomationProperties.Name="Source" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" />
               </StackPanel>
               <StackPanel Grid.Row="4" Grid.Column="2">
@@ -102,11 +111,11 @@
                 <ComboBox AutomationProperties.Name="Destination" ItemsSource="{Binding Destinations}" SelectedItem="{Binding SelectedDestination}" />
               </StackPanel>
 
-              <StackPanel Grid.Row="5" Grid.Column="0">
+              <StackPanel Grid.Row="5" Grid.Column="0" Visibility="{Binding IsStandard, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PartyLabel}" />
                 <ComboBox AutomationProperties.Name="Party" ItemsSource="{Binding Parties}" SelectedItem="{Binding SelectedParty}" />
               </StackPanel>
-              <StackPanel Grid.Row="5" Grid.Column="2">
+              <StackPanel Grid.Row="5" Grid.Column="2" Visibility="{Binding IsStandard, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper Remarks}" />
                 <TextBox AutomationProperties.Name="Remarks" Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" />
               </StackPanel>
@@ -116,13 +125,13 @@
                 <Border Margin="0,12,0,0" Padding="10" Background="{StaticResource Slate50}" BorderBrush="{StaticResource Slate200}" BorderThickness="1" CornerRadius="6"
                         Visibility="{Binding ManualMode, Converter={StaticResource BoolToVisibility}}">
                   <StackPanel>
-                    <StackPanel Visibility="{Binding IsSinglePass, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding ShowManualGross, Converter={StaticResource BoolToVisibility}}">
                       <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
                         <Run Text="{services:TrUpper ManualGross}" /><Run Text=" (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
                       </TextBlock>
                       <TextBox AutomationProperties.Name="Manual gross weight" Text="{Binding ManualGrossText, UpdateSourceTrigger=PropertyChanged}" FontSize="18" />
                     </StackPanel>
-                    <StackPanel Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding ShowManualFirst, Converter={StaticResource BoolToVisibility}}">
                       <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
                         <Run Text="{services:TrUpper ManualFirst}" /><Run Text=" (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
                       </TextBlock>
@@ -136,6 +145,24 @@
                   </TextBlock>
                   <TextBox AutomationProperties.Name="Tare override" Text="{Binding TareOverrideText, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
+                <Border Margin="0,12,0,0" Padding="10" Background="{StaticResource Slate50}" BorderBrush="{StaticResource Slate200}" BorderThickness="1" CornerRadius="6"
+                        Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,3">
+                      <Run Text="{services:TrUpper TareWeight}" /><Run Text=" (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
+                    </TextBlock>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Command="{Binding CaptureTareCommand}"
+                              Visibility="{Binding AutomaticCaptureAllowed, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock>
+                          <Run Text="{services:Tr CaptureTare}" /><Run Text=" (" /><Run Text="{Binding Live.WeightText, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
+                        </TextBlock>
+                      </Button>
+                      <TextBox AutomationProperties.Name="Tare weight" Text="{Binding TareText, UpdateSourceTrigger=PropertyChanged}"
+                               IsReadOnly="{Binding ManualEntryAllowed, Converter={StaticResource InverseBool}}" />
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </Grid>
           </StackPanel>
@@ -300,8 +327,33 @@
           <!-- Actions -->
           <Border BorderBrush="{StaticResource Slate200}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
             <StackPanel>
+              <!-- WSMS one-step: Generate Slip -->
+              <Button Style="{StaticResource NavyButton}" Content="{services:Tr GenerateSlip}" MinHeight="46" FontSize="14" HorizontalAlignment="Stretch"
+                      Command="{Binding SaveSinglePassCommand}" AutomationProperties.Name="Generate slip"
+                      Visibility="{Binding IsSimpleSingle, Converter={StaticResource BoolToVisibility}}" />
+              <!-- WSMS two-step: Step 1 Gross / Final Slip (Step 2) -->
+              <Grid Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Style="{StaticResource AmberButton}" Content="{Binding Step1Label}" MinHeight="46" FontSize="13" Command="{Binding SaveStep1Command}" AutomationProperties.Name="Step 1" />
+                <Button Grid.Column="2" Style="{StaticResource NavyButton}" Content="{services:Tr FinalSlip}" MinHeight="46" FontSize="13" Command="{Binding FinalSlipCommand}" AutomationProperties.Name="Final slip" />
+              </Grid>
+              <!-- WSMS: Print Last / Reset Form -->
+              <Grid Margin="0,8,0,0" Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Content="{services:Tr PrintLast}" MinHeight="38" Command="{Binding PrintLastSlipCommand}" IsEnabled="{Binding HasLastCompleted}" />
+                <Button Grid.Column="2" Content="{services:Tr ResetForm}" MinHeight="38" Command="{Binding ClearFormCommand}" />
+              </Grid>
+
               <!-- Single pass -->
-              <Grid Visibility="{Binding IsSinglePass, Converter={StaticResource BoolToVisibility}}">
+              <Grid Visibility="{Binding IsStandardSingle, Converter={StaticResource BoolToVisibility}}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="8" />
@@ -311,7 +363,7 @@
                 <Button Grid.Column="2" Content="{services:Tr Clear}" Command="{Binding ClearFormCommand}" MinHeight="42" />
               </Grid>
               <!-- Two pass -->
-              <StackPanel Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Visibility="{Binding IsStandardTwo, Converter={StaticResource BoolToVisibility}}">
                 <Button Style="{StaticResource AmberButton}" Content="{services:Tr Step1Indicator}" MinHeight="42"
                         Command="{Binding CaptureFirstFromIndicatorCommand}"
                         Visibility="{Binding ManualMode, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -321,15 +373,71 @@
               </StackPanel>
               <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
               <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
-              <Button Content="{services:Tr PrintSlip}" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding PrintLastSlipCommand}"
-                      Visibility="{Binding HasLastCompleted, Converter={StaticResource BoolToVisibility}}" />
+              <Button Content="{services:Tr PrintSlip}" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding PrintLastSlipCommand}">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding HasLastCompleted}" Value="True" />
+                          <Condition Binding="{Binding IsStandard}" Value="True" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible" />
+                      </MultiDataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
             </StackPanel>
           </Border>
         </StackPanel>
+
+        <!-- ============ WSMS two-step: Pending Tare Vehicles ============ -->
+        <Border Grid.Column="3" Width="300" Margin="16,0,0,0" VerticalAlignment="Stretch" MinHeight="420"
+                Background="#FFFDF7" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="10"
+                Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Background="#FEF3C7" CornerRadius="10,10,0,0" Padding="14,10">
+              <DockPanel>
+                <Border DockPanel.Dock="Right" Background="#FDE68A" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding OpenWeighments.Count}" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Amber700}" />
+                </Border>
+                <TextBlock Text="{services:Tr PendingTareVehicles}" FontWeight="Bold" FontSize="14" Foreground="#78350F" />
+              </DockPanel>
+            </Border>
+            <Grid>
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20"
+                          Visibility="{Binding HasNoPending, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{services:Tr NoPendingTare}" FontWeight="SemiBold" Foreground="{StaticResource Slate500}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock Text="{services:Tr NoPendingTareHelp}" FontSize="11" Foreground="{StaticResource Slate400}" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+              </StackPanel>
+              <ListBox AutomationProperties.Name="Pending tare vehicles" ItemsSource="{Binding OpenWeighments}" SelectedItem="{Binding SelectedOpen}"
+                       BorderThickness="0" Background="Transparent" Margin="8" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Padding="10,8" Margin="0,0,0,6" Background="White" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6">
+                      <StackPanel>
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding FirstTime}" FontSize="11" Foreground="{StaticResource Slate500}" />
+                          <TextBlock Text="{Binding Vehicle}" FontWeight="Bold" Foreground="{StaticResource Slate900}" />
+                        </DockPanel>
+                        <TextBlock FontSize="12" Foreground="{StaticResource Slate600}" Margin="0,2,0,0">
+                          <Run Text="{Binding FirstLabel, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding FirstWeight, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Material, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding SlipNumber}" FontSize="10" Foreground="{StaticResource Slate400}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+        </Border>
       </Grid>
 
       <!-- ============ Two pass: open weighments ============ -->
-      <Border Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding IsTwoPass, Converter={StaticResource BoolToVisibility}}">
+      <Border Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding IsStandardTwo, Converter={StaticResource BoolToVisibility}}">
         <StackPanel>
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="{services:Tr Refresh}" Command="{Binding RefreshCommand}" />

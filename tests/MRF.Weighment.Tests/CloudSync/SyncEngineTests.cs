@@ -53,6 +53,19 @@ public class SyncEngineTests
             Heartbeats++;
             return Task.CompletedTask;
         }
+
+        public List<Enrollment> Enrollments { get; } = [];
+
+        public Task EnrollAsync(Enrollment enrollment, CancellationToken cancellationToken)
+        {
+            if (enrollment.Code != "GOOD-CODE")
+            {
+                throw new CloudAuthorizationException("registration code is invalid, used or expired");
+            }
+
+            Enrollments.Add(enrollment);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class MemoryStore(CloudSettings? settings) : ICloudCredentialStore
@@ -212,6 +225,23 @@ public class SyncEngineTests
         Assert.Equal(CloudState.Online, recovered.State);
         Assert.Equal(0, recovered.Pending);
         Assert.Null(recovered.LastError);
+    }
+
+    [Fact]
+    public async Task Test_with_registration_code_enrolls_before_the_heartbeat()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        await using var engine = Engine(h, cloud);
+        var enrollment = new Enrollment("GOOD-CODE", h.Session.ClientId, h.Session.SiteId, h.Session.InstallationId);
+
+        Assert.Null(await engine.TestAsync(Settings, enrollment));
+        Assert.Equal(enrollment, Assert.Single(cloud.Enrollments));
+        Assert.Equal(1, cloud.Heartbeats);
+
+        var error = await engine.TestAsync(Settings, enrollment with { Code = "USED-CODE" });
+        Assert.Contains("invalid, used or expired", error, StringComparison.Ordinal);
     }
 
     [Fact]

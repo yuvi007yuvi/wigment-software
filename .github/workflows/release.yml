@@ -1,0 +1,38 @@
+# Builds the Windows app and publishes it as a GitHub Release when a version tag is pushed.
+#   git tag v0.2.0
+#   git push origin v0.2.0
+# The download appears under Releases as MRF.Weighment-<version>-win-x64.zip.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test MRF.Weighment.sln -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          dotnet publish src/MRF.Weighment.Desktop -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:DebugType=none -p:Version=$version -o publish\MRF.Weighment
+          Compress-Archive -Path publish\MRF.Weighment -DestinationPath "MRF.Weighment-$version-win-x64.zip"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: MRF.Weighment-*-win-x64.zip
+          generate_release_notes: true

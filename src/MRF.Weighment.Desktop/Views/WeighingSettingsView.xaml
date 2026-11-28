@@ -6,6 +6,12 @@
       <TextBlock Style="{StaticResource CardTitle}" Text="Weighing settings (this site)" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="WEIGHING METHOD" />
       <ComboBox AutomationProperties.Name="Weighing method" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" />
+      <TextBlock Style="{StaticResource FieldLabel}" Text="WEIGHMENT SCREEN" />
+      <ComboBox AutomationProperties.Name="Weighment screen" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Layout}" />
+      <TextBlock Style="{StaticResource FieldLabel}" Text="NAME OF THE SOURCE FIELD (e.g. Ward and Work, Customer Name)" />
+      <TextBox AutomationProperties.Name="Source field name" Text="{Binding SourceLabel, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" />
+      <TextBlock Style="{StaticResource FieldLabel}" Text="MENU NAME OF THE SOURCE MASTER (e.g. Ward and Work, Customer Master)" />
+      <TextBox AutomationProperties.Name="Source menu name" Text="{Binding SourceMenuLabel, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" />
       <CheckBox Margin="0,14,0,0" Content="Operators may override the stored tare (needs manual-entry rights)" IsChecked="{Binding AllowTareOverride}" />
       <CheckBox Margin="0,8,0,0" Content="Allow manual weight entry" IsChecked="{Binding ManualEntryAllowed}" />
       <CheckBox Margin="0,8,0,0" Content="Allow capture from the weighbridge indicator" IsChecked="{Binding AutomaticCaptureAllowed}" />

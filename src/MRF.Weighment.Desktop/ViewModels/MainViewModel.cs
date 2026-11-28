@@ -17,9 +17,10 @@ namespace MRF.Weighment.Desktop.ViewModels;
 /// </summary>
 public sealed class NavItem : ObservableObject
 {
-    public NavItem(string key, string glyph, object page, Func<Task>? onOpen = null)
+    public NavItem(string key, string glyph, object page, Func<Task>? onOpen = null, string? customTitle = null)
     {
         Key = key;
+        _customTitle = customTitle;
         Glyph = glyph;
         Page = page;
         OnOpen = onOpen;
@@ -28,7 +29,10 @@ public sealed class NavItem : ObservableObject
 
     public string Key { get; }
 
-    public string Title => Localizer.Instance[Key];
+    private readonly string? _customTitle;
+
+    /// <summary>Client-specific name from configuration (e.g. "Customer Master"), else the translated default.</summary>
+    public string Title => string.IsNullOrWhiteSpace(_customTitle) ? Localizer.Instance[Key] : _customTitle;
 
     public string Glyph { get; }
 
@@ -254,7 +258,7 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Vehicles", "", Fleet.Vehicles, Fleet.Vehicles.LoadAsync));
             NavItems.Add(new NavItem("VehicleTypes", "", Fleet.VehicleTypes, Fleet.VehicleTypes.LoadAsync));
             NavItems.Add(new NavItem("Materials", "", Masters, Masters.LoadAsync));
-            NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync));
+            NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync, _site?.Configuration.Weighment.SourceMenuLabel));
             NavItems.Add(new NavItem("Destinations", "", Fleet.Destinations, Fleet.Destinations.LoadAsync));
         }
 
