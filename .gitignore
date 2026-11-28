@@ -10,3 +10,4 @@ TestResults/
 logs/
 appsettings.Local.json
 dist/
+software/
