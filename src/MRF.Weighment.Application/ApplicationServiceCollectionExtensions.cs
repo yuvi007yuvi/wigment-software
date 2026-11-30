@@ -40,6 +40,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<Printing.SlipService>();
         services.AddScoped<AuthenticationService>();
         services.AddScoped<UserManagementService>();
+        services.AddScoped<RoleManagementService>();
         services.AddScoped<InstallationProvisioningService>();
         return services;
     }

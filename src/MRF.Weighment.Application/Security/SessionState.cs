@@ -59,4 +59,4 @@ public sealed class SessionState : ISessionContext
     }
 }
 
-public sealed record SignedInUser(Guid UserId, string Username, string DisplayName, UserRole Role, IReadOnlySet<Permission> Permissions, bool MustChangePassword);
+public sealed record SignedInUser(Guid UserId, string Username, string DisplayName, UserRole Role, IReadOnlySet<Permission> Permissions, bool MustChangePassword, string? RoleName = null);

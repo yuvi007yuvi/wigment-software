@@ -55,6 +55,9 @@ public sealed class User : Entity, ITenantEntity
 
     public UserRole Role { get; private set; }
 
+    /// <summary>Client-defined role, if any. <see cref="Role"/> then holds its tier.</summary>
+    public Guid? CustomRoleId { get; private set; }
+
     public string PasswordHash { get; private set; }
 
     /// <summary>Sites the user may work at. Empty means all sites of the client.</summary>
@@ -100,7 +103,8 @@ public sealed class User : Entity, ITenantEntity
         string passwordHash,
         IEnumerable<Guid>? siteIds,
         DateTimeOffset atUtc,
-        bool mustChangePassword = true)
+        bool mustChangePassword = true,
+        Guid? customRoleId = null)
     {
         if (clientId == Guid.Empty)
         {
@@ -121,6 +125,7 @@ public sealed class User : Entity, ITenantEntity
             atUtc)
         {
             MustChangePassword = mustChangePassword,
+            CustomRoleId = customRoleId,
         };
     }
 
@@ -166,8 +171,9 @@ public sealed class User : Entity, ITenantEntity
         PasswordHash = newPasswordHash;
     }
 
-    public void Update(string displayName, UserRole role, IEnumerable<Guid>? siteIds, DateTimeOffset atUtc)
+    public void Update(string displayName, UserRole role, IEnumerable<Guid>? siteIds, DateTimeOffset atUtc, Guid? customRoleId = null)
     {
+        CustomRoleId = customRoleId;
         EnsureLocalRole(role);
         DisplayName = Codes.RequireText(displayName, 100, "user.display_name_required", "Display name");
         Role = role;

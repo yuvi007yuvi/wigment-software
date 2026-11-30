@@ -60,6 +60,8 @@ public sealed partial class MainViewModel : ViewModelBase
         MastersViewModel masters,
         FleetPagesViewModel fleet,
         DataImportViewModel dataImport,
+        UsersPageViewModel users,
+        RolesPageViewModel roles,
         HardwareSettingsViewModel hardware,
         WeighingSettingsViewModel weighingSettings,
         DiagnosticsViewModel diagnostics,
@@ -84,6 +86,8 @@ public sealed partial class MainViewModel : ViewModelBase
         Masters = masters;
         Fleet = fleet;
         DataImport = dataImport;
+        UsersPage = users;
+        RolesPage = roles;
         DataImport.Changed += async (_, _) =>
         {
             await Masters.LoadAsync().ConfigureAwait(true);
@@ -114,6 +118,10 @@ public sealed partial class MainViewModel : ViewModelBase
     public FleetPagesViewModel Fleet { get; }
 
     public DataImportViewModel DataImport { get; }
+
+    public UsersPageViewModel UsersPage { get; }
+
+    public RolesPageViewModel RolesPage { get; }
 
     public HardwareSettingsViewModel Hardware { get; }
 
@@ -276,9 +284,15 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("ProjectData", "", DataImport));
         }
 
+        if (p.Contains(Permission.ManageUsers))
+        {
+            NavItems.Add(new NavItem("Users", "", UsersPage, UsersPage.LoadAsync));
+        }
+
         if (p.Contains(Permission.ManageClientSettings))
         {
             NavItems.Add(new NavItem("Settings", "", WeighingSettings));
+            NavItems.Add(new NavItem("Roles", "", RolesPage, RolesPage.LoadAsync));
             NavItems.Add(new NavItem("CloudSync", "", Cloud));
         }
 
@@ -308,7 +322,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         UserName = _session.User.DisplayName;
-        UserRole = _session.User.Role.ToString().ToUpperInvariant();
+        UserRole = (_session.User.RoleName ?? _session.User.Role.ToString()).ToUpperInvariant();
         UserInitial = UserName.Length > 0 ? UserName[..1].ToUpper(CultureInfo.CurrentCulture) : "?";
         OnPropertyChanged(nameof(UserStatus));
     }

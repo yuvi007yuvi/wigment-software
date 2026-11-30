@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeighT360Pro Super Admin</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #fff; --text: #1b2430; --muted: #64707d; --line: #dde3ea;
+    --brand: #0f6f4c; --brand-text: #fff; --warn: #b45309; --bad: #b42318; --ok: #0f7b4a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11161c; --card: #1a212a; --text: #e6ebf0; --muted: #93a0ad; --line: #2b3541; --brand: #2fb585; --brand-text: #06130d; --warn: #f0b429; --bad: #ff7b72; --ok: #4ade80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; flex: 1; }
+  main { padding: 20px; max-width: 1280px; margin: 0 auto; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  nav button { background: var(--card); border: 1px solid var(--line); color: var(--text); padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  nav button.active { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; overflow-x: auto; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  textarea { font-family: Consolas, monospace; font-size: 12px; min-height: 360px; }
+  button.primary, button.secondary { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--brand); cursor: pointer; font: inherit; }
+  button.primary { background: var(--brand); color: var(--brand-text); }
+  button.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr.click { cursor: pointer; } tr.click:hover { background: var(--bg); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > * { flex: 1 1 160px; }
+  .row > button { flex: 0 0 auto; }
+  .muted { color: var(--muted); } .err { color: var(--bad); } .okt { color: var(--ok); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); }
+  .pill.on { color: var(--ok); border-color: var(--ok); } .pill.off { color: var(--bad); border-color: var(--bad); } .pill.stale { color: var(--warn); border-color: var(--warn); }
+  .types { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .types button { padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+  .types button.active { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+  dialog { max-width: 760px; width: 92%; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 0; }
+  .perm { display: inline-flex; gap: 6px; align-items: center; width: 240px; margin: 2px 0; }
+  .perm input { width: auto; }
+  #login { max-width: 420px; margin: 8vh auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<section id="login" class="card">
+  <h2>WeighT360Pro Super Admin</h2>
+  <p class="muted">Sign in with a Super Admin account of your Supabase project. Installation (PC) accounts cannot sign in here.</p>
+  <label for="url">Supabase project URL</label>
+  <input id="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
+  <label for="key">Anon / publishable key (never the service_role key)</label>
+  <input id="key" autocomplete="off">
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="username">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password">
+  <p><button class="primary" id="signin">Sign in</button></p>
+  <p class="err" id="loginErr"></p>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>WeighT360Pro · Super Admin</h1>
+    <span class="muted" id="who"></span>
+    <label style="margin:0">Company
+      <select id="clientPick" style="min-width:220px"></select>
+    </label>
+    <button class="secondary" id="signout">Sign out</button>
+  </header>
+  <main>
+    <nav id="tabs">
+      <button data-tab="companies" class="active">Companies</button>
+      <button data-tab="pcs">PCs</button>
+      <button data-tab="data">Data</button>
+      <button data-tab="roles">Roles &amp; settings</button>
+      <button data-tab="codes">Registration codes</button>
+      <button data-tab="conflicts">Sync conflicts</button>
+    </nav>
+    <div class="err" id="err"></div>
+
+    <section id="tab-companies" class="card"></section>
+    <section id="tab-pcs" class="card" hidden></section>
+
+    <section id="tab-data" hidden>
+      <div class="card">
+        <div class="types" id="types"></div>
+        <div class="row">
+          <div><label for="search">Search (vehicle no., slip no., name ...)</label><input id="search"></div>
+          <button class="primary" id="doSearch">Search</button>
+          <button class="secondary" id="csv">Download CSV (this page)</button>
+        </div>
+      </div>
+      <div class="card"><div id="dataTable"></div>
+        <p class="row" style="margin-top:10px">
+          <button class="secondary" id="prev">&larr; Previous</button>
+          <span class="muted" id="pageInfo"></span>
+          <button class="secondary" id="next">Next &rarr;</button>
+        </p>
+      </div>
+    </section>
+
+    <section id="tab-roles" hidden>
+      <div class="card">
+        <h2>Roles of the selected company</h2>
+        <p class="muted">These are read from the company's configuration. Changes you publish reach every PC of the company at its next sync, and apply to each user at their next sign-in.</p>
+        <div id="roleSummary"></div>
+      </div>
+      <div class="card">
+        <h2>Add a custom role</h2>
+        <div class="row">
+          <div><label for="rName">Role name</label><input id="rName" maxlength="50"></div>
+          <div><label for="rTier">Level</label><select id="rTier"><option>Operator</option><option>Supervisor</option></select></div>
+        </div>
+        <div id="rPerms" style="margin-top:8px"></div>
+        <p><button class="primary" id="addRole">Add role to the configuration below</button></p>
+      </div>
+      <div class="card">
+        <h2>Configuration (JSON)</h2>
+        <p class="muted" id="cfgInfo"></p>
+        <textarea id="cfg" spellcheck="false"></textarea>
+        <p class="row"><button class="secondary" id="cfgReload">Reload from cloud</button><button class="primary" id="cfgPublish">Publish to all PCs</button></p>
+        <p id="cfgMsg"></p>
+      </div>
+    </section>
+
+    <section id="tab-codes" class="card" hidden>
+      <h2>Registration code for a new PC</h2>
+      <p class="muted">A code works once and expires in 7 days. For another PC of the selected company use the first button; for a completely new company use the second.</p>
+      <p class="row">
+        <button class="primary" id="codeJoin">Code for the selected company</button>
+        <button class="secondary" id="codeNew">Code for a new company</button>
+      </p>
+      <p id="codeOut" style="font:600 22px Consolas,monospace"></p>
+      <p class="muted">Also create the PC's own cloud login (Supabase &rarr; Authentication &rarr; Users &rarr; Add user, auto-confirm), then enter the project URL, key, that login and the code on the PC's Cloud sync page.</p>
+    </section>
+
+    <section id="tab-conflicts" class="card" hidden></section>
+  </main>
+</div>
+
+<dialog id="dlg"><pre id="dlgBody"></pre><p><button class="secondary" id="dlgClose">Close</button></p></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var sb = null, clients = [], clientId = '', tab = 'companies', type = 'weighment_transaction', page = 0, PAGE = 50, lastRows = [], lastCols = [];
+
+  var TYPES = [['weighment_transaction', 'Weighments'], ['slip_print', 'Slip prints'], ['vehicle', 'Vehicles'], ['vehicle_type', 'Vehicle types'],
+    ['material', 'Waste types'], ['source', 'Locations'], ['destination', 'Destinations'], ['party', 'Parties'], ['user', 'Users'], ['site', 'Sites'], ['installation', 'PCs'], ['audit_entry', 'Audit']];
+  var PERMS = ['ManageClientSettings', 'ManageSites', 'ManageUsers', 'ConfigureHardware', 'ManageMasters', 'CreateWeighment', 'CaptureAutomaticWeight', 'EnterManualWeight', 'PrintSlip', 'ReprintSlip',
+    'ViewOwnTransactions', 'ViewSiteTransactions', 'CancelTransaction', 'RequestCorrection', 'ApproveCorrection', 'ViewReports', 'ExportReports', 'ViewAudit', 'RunManualSync', 'ManageBackups'];
+
+  // ---------- helpers ----------
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function txt(x) { if (x == null) return ''; if (typeof x === 'object') return x.value != null ? String(x.value) : (x.name != null ? String(x.name) : JSON.stringify(x)); return String(x); }
+  function kgOf(x) { if (x == null) return null; if (typeof x === 'number') return x; if (typeof x === 'object') { if (typeof x.kilograms === 'number') return x.kilograms; for (var k in x) { var r = kgOf(x[k]); if (r != null) return r; } } return null; }
+  function when(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? esc(s) : d.toLocaleString(); }
+  function pill(text, cls) { return '<span class="pill ' + cls + '">' + esc(text) + '</span>'; }
+  function showErr(e) { $('err').textContent = e ? (e.message || String(e)) : ''; }
+  function clientName(id) { var c = clients.find(function (x) { return x.client_id === id; }); return c ? (c.name || c.code || id) : id; }
+  async function rpc(name, args) { var r = await sb.rpc(name, args || {}); if (r.error) throw r.error; return r.data; }
+  function table(cols, rows, onClickAttr) {
+    var h = '<table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c.h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r, i) { h += '<tr' + (onClickAttr ? ' class="click" data-i="' + i + '"' : '') + '>' + cols.map(function (c) { return '<td>' + c.f(r) + '</td>'; }).join('') + '</tr>'; });
+    return h + (rows.length ? '' : '<tr><td colspan="' + cols.length + '" class="muted">Nothing here yet.</td></tr>') + '</tbody></table>';
+  }
+
+  // ---------- sign in ----------
+  $('url').value = localStorage.getItem('w360.url') || '';
+  $('key').value = localStorage.getItem('w360.key') || '';
+  $('signin').onclick = async function () {
+    $('loginErr').textContent = '';
+    try {
+      var url = $('url').value.trim(), key = $('key').value.trim();
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(url)) throw new Error('Enter the project URL, like https://xxxx.supabase.co');
+      localStorage.setItem('w360.url', url); localStorage.setItem('w360.key', key);
+      sb = window.supabase.createClient(url, key);
+      var r = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+      if (r.error) throw r.error;
+      $('password').value = '';
+      await start(r.data.user);
+    } catch (e) { $('loginErr').textContent = e.message || String(e); }
+  };
+  $('signout').onclick = async function () { await sb.auth.signOut(); location.reload(); };
+
+  async function start(user) {
+    var role = user.app_metadata && user.app_metadata.role;
+    if (role !== 'superadmin') { await sb.auth.signOut(); throw new Error('This account is not a Super Admin. Set app_metadata role = "superadmin" in Supabase (see supabase/admin/README.md).'); }
+    $('who').textContent = user.email;
+    $('login').hidden = true; $('app').hidden = false;
+    await loadClients();
+    show('companies');
+  }
+
+  async function loadClients() {
+    clients = await rpc('w360_admin_clients');
+    var sel = $('clientPick');
+    sel.innerHTML = '<option value="">All companies</option>' + clients.map(function (c) { return '<option value="' + esc(c.client_id) + '">' + esc(c.name || c.code || c.client_id) + '</option>'; }).join('');
+    sel.value = clientId;
+  }
+  $('clientPick').onchange = function () { clientId = this.value; page = 0; show(tab); };
+
+  // ---------- tabs ----------
+  $('tabs').onclick = function (e) { var b = e.target.closest('button'); if (b) show(b.dataset.tab); };
+  async function show(t) {
+    tab = t; showErr(null);
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
+    ['companies', 'pcs', 'data', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    try {
+      if (t === 'companies') await renderCompanies();
+      if (t === 'pcs') await renderPcs();
+      if (t === 'data') await renderData();
+      if (t === 'roles') await renderRoles();
+      if (t === 'conflicts') await renderConflicts();
+    } catch (e) { showErr(e); }
+  }
+
+  async function renderCompanies() {
+    await loadClients();
+    $('tab-companies').innerHTML = '<h2>Registered companies</h2>' + table([
+      { h: 'Company', f: function (c) { return esc(c.name || '(not synced yet)') + ' <span class="muted">' + esc(c.code || '') + '</span>'; } },
+      { h: 'Status', f: function (c) { return esc(c.status || ''); } },
+      { h: 'Licence', f: function (c) { var l = c.license || {}; return esc((l.status || '') + (l.validUntil ? ' until ' + l.validUntil : '') + (l.maxInstallations ? ' · max ' + l.maxInstallations + ' PCs' : '')); } },
+      { h: 'Sites', f: function (c) { return c.sites; } }, { h: 'PCs', f: function (c) { return c.installations; } }, { h: 'Users', f: function (c) { return c.users; } },
+      { h: 'Weighments', f: function (c) { return c.weighments; } }, { h: 'Last weighment', f: function (c) { return when(c.last_weighment_at); } },
+      { h: 'Last seen', f: function (c) { return when(c.last_seen_at); } }, { h: 'Conflicts', f: function (c) { return c.open_conflicts > 0 ? pill(c.open_conflicts, 'stale') : '0'; } }
+    ], true);
+    $('tab-companies').querySelectorAll('tr.click').forEach(function (tr) { tr.onclick = function () { clientId = clients[+tr.dataset.i].client_id; $('clientPick').value = clientId; show('data'); }; });
+  }
+
+  async function renderPcs() {
+    var rows = await rpc('w360_admin_installations', { p_client_id: clientId || null });
+    $('tab-pcs').innerHTML = '<h2>PCs (installations)</h2><p class="muted">Online = contacted the cloud in the last 15 minutes. To block a PC, delete or ban its login in Supabase &rarr; Authentication &rarr; Users.</p>' + table([
+      { h: 'Company', f: function (r) { return esc(r.client_name || r.client_id); } }, { h: 'Site', f: function (r) { return esc(r.site_name || ''); } },
+      { h: 'PC', f: function (r) { return esc((r.code || '') + ' ' + (r.machine_name || '')); } },
+      { h: 'State', f: function (r) { if (!r.last_seen_at) return pill('never seen', 'off'); var m = (Date.now() - new Date(r.last_seen_at)) / 60000; return m < 15 ? pill('online', 'on') : pill(m < 1440 ? 'idle' : 'offline', m < 1440 ? 'stale' : 'off'); } },
+      { h: 'Last seen', f: function (r) { return when(r.last_seen_at); } }, { h: 'Waiting to upload', f: function (r) { return r.pending_count == null ? '' : r.pending_count; } },
+      { h: 'App version', f: function (r) { return esc(r.app_version || ''); } }
+    ], false);
+  }
+
+  // ---------- data ----------
+  var COLS = {
+    weighment_transaction: [['Slip', function (p) { return p.slipNumber; }], ['Vehicle', function (p) { return txt(p.vehicleNumber); }], ['Direction', function (p) { return p.direction; }], ['Status', function (p) { return p.status; }],
+      ['Gross kg', function (p) { return kgOf(p.grossReading); }], ['Tare kg', function (p) { return kgOf(p.tareReading); }],
+      ['Net kg', function (p) { var g = kgOf(p.grossReading), t = kgOf(p.tareReading); return g != null && t != null ? Math.round((g - t) * 1000) / 1000 : ''; }], ['Driver', function (p) { return p.driverName; }], ['Created', function (p) { return when(p.createdAtUtc); }]],
+    slip_print: [['Weighment', function (p) { return p.weighmentId; }], ['Print no.', function (p) { return p.printNumber; }], ['Output', function (p) { return p.output; }], ['Printer', function (p) { return p.printerName; }], ['Printed', function (p) { return when(p.printedAtUtc); }]],
+    vehicle: [['Number', function (p) { return txt(p.number); }], ['Driver', function (p) { return p.driverName; }], ['Mobile', function (p) { return p.driverMobile; }], ['Owner', function (p) { return p.owner; }], ['Stored tare kg', function (p) { return kgOf(p.storedTare); }], ['Active', function (p) { return p.isActive; }]],
+    vehicle_type: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Default tare kg', function (p) { return kgOf(p.defaultTare); }], ['Active', function (p) { return p.isActive; }]],
+    material: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Category', function (p) { return p.category; }], ['Active', function (p) { return p.isActive; }]],
+    party: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Roles', function (p) { return p.roles; }], ['Phone', function (p) { return p.phone; }], ['Active', function (p) { return p.isActive; }]],
+    source: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Location', function (p) { return p.location; }], ['Active', function (p) { return p.isActive; }]],
+    destination: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Location', function (p) { return p.location; }], ['Default', function (p) { return p.isDefault; }], ['Active', function (p) { return p.isActive; }]],
+    user: [['Username', function (p) { return p.username; }], ['Name', function (p) { return p.displayName; }], ['Role', function (p) { return p.role; }], ['Active', function (p) { return p.isActive; }], ['Created', function (p) { return when(p.createdAtUtc); }]],
+    site: [['Code', function (p) { return p.code; }], ['Name', function (p) { return p.name; }], ['Time zone', function (p) { return p.timeZoneId; }], ['Active', function (p) { return p.isActive; }]],
+    installation: [['Code', function (p) { return p.code; }], ['Machine', function (p) { return p.machineName; }], ['Status', function (p) { return p.status; }], ['Registered', function (p) { return when(p.registeredAtUtc); }]],
+    audit_entry: [['When', function (p) { return when(p.occurredAtUtc || p.atUtc || p.timestampUtc); }], ['Action', function (p) { return p.action; }], ['Entity', function (p) { return p.entityType; }], ['Reason', function (p) { return p.reason; }]]
+  };
+
+  async function renderData() {
+    if (!clientId) { $('types').innerHTML = ''; $('dataTable').innerHTML = '<p class="muted">Pick a company in the box at the top (or click one on the Companies tab).</p>'; $('pageInfo').textContent = ''; return; }
+    var counts = {}; (await rpc('w360_admin_counts', { p_client_id: clientId })).forEach(function (c) { counts[c.entity_type] = c.total; });
+    $('types').innerHTML = TYPES.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (t[0] === type ? 'active' : '') + '">' + esc(t[1]) + ' (' + (counts[t[0]] || 0) + ')</button>'; }).join('');
+    var rows = await rpc('w360_admin_documents', { p_client_id: clientId, p_entity_type: type, p_search: $('search').value, p_limit: PAGE, p_offset: page * PAGE });
+    var defs = COLS[type] || [['Data', function (p) { return JSON.stringify(p).slice(0, 120); }]];
+    lastCols = defs.map(function (d) { return d[0]; }); lastRows = rows.map(function (r) { return defs.map(function (d) { var v = d[1](r.payload); return v == null ? '' : v; }); });
+    $('dataTable').innerHTML = table(defs.map(function (d, i) { return { h: d[0], f: function (r) { var v = d[1](r.payload); return esc(v == null ? '' : v); } }; }).concat([{ h: '', f: function () { return '<span class="muted">view</span>'; } }]), rows, true);
+    $('dataTable').querySelectorAll('tr.click').forEach(function (tr) { tr.onclick = function () { $('dlgBody').textContent = JSON.stringify(rows[+tr.dataset.i].payload, null, 2); $('dlg').showModal(); }; });
+    var total = rows.length ? Number(rows[0].total) : 0;
+    $('pageInfo').textContent = total ? ('Showing ' + (page * PAGE + 1) + '–' + (page * PAGE + rows.length) + ' of ' + total) : 'No records';
+    $('prev').disabled = page === 0; $('next').disabled = (page + 1) * PAGE >= total;
+  }
+  $('types').onclick = function (e) { var b = e.target.closest('button'); if (b) { type = b.dataset.t; page = 0; show('data'); } };
+  $('doSearch').onclick = function () { page = 0; show('data'); };
+  $('search').onkeydown = function (e) { if (e.key === 'Enter') { page = 0; show('data'); } };
+  $('prev').onclick = function () { if (page > 0) { page--; show('data'); } };
+  $('next').onclick = function () { page++; show('data'); };
+  $('dlgClose').onclick = function () { $('dlg').close(); };
+  $('csv').onclick = function () {
+    function q(v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var out = [lastCols].concat(lastRows).map(function (r) { return r.map(q).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out], { type: 'text/csv' })); a.download = type + '.csv'; a.click();
+  };
+
+  // ---------- roles & settings ----------
+  async function renderRoles() {
+    if (!clientId) { $('roleSummary').innerHTML = '<p class="muted">Pick a company first.</p>'; $('cfg').value = ''; return; }
+    $('rPerms').innerHTML = PERMS.map(function (p) { return '<label class="perm"><input type="checkbox" value="' + p + '"> ' + esc(p.replace(/([a-z])([A-Z])/g, '$1 $2')) + '</label>'; }).join('');
+    var r = await rpc('w360_admin_get_configuration', { p_client_id: clientId });
+    if (!r.length) { $('cfg').value = ''; $('cfgInfo').textContent = 'This company has not uploaded a configuration yet.'; $('roleSummary').innerHTML = ''; return; }
+    var cfg = r[0].payload;
+    $('cfgInfo').textContent = 'Cloud revision ' + r[0].revision + ', received ' + new Date(r[0].received_at).toLocaleString() + '. Edit carefully: an invalid document is refused by the PCs.';
+    $('cfg').value = JSON.stringify(cfg, null, 2);
+    summary(cfg);
+  }
+  function security(cfg) { return (cfg.defaults && cfg.defaults.security) || {}; }
+  function summary(cfg) {
+    var s = security(cfg), ov = s.rolePermissions || {}, cr = s.customRoles || [], h = '<table><thead><tr><th>Role</th><th>Type</th><th>Permissions</th></tr></thead><tbody>';
+    ['Operator', 'Supervisor', 'ClientAdmin'].forEach(function (r) { h += '<tr><td>' + r + '</td><td>Built-in</td><td>' + (ov[r] ? esc(ov[r].join(', ')) : '<span class="muted">defaults</span>') + '</td></tr>'; });
+    cr.forEach(function (r) { h += '<tr><td>' + esc(r.name) + '</td><td>Custom (' + esc(r.tier) + ')</td><td>' + esc((r.permissions || []).join(', ')) + '</td></tr>'; });
+    $('roleSummary').innerHTML = h + '</tbody></table>';
+  }
+  function parseCfg() { try { return JSON.parse($('cfg').value); } catch (e) { throw new Error('The configuration is not valid JSON: ' + e.message); } }
+  $('addRole').onclick = function () {
+    try {
+      var cfg = parseCfg(), name = $('rName').value.trim();
+      if (!name) throw new Error('Enter a role name.');
+      var perms = Array.prototype.map.call(document.querySelectorAll('#rPerms input:checked'), function (i) { return i.value; });
+      cfg.defaults = cfg.defaults || {}; cfg.defaults.security = cfg.defaults.security || {};
+      var list = cfg.defaults.security.customRoles = cfg.defaults.security.customRoles || [];
+      if (list.some(function (r) { return r.name.toLowerCase() === name.toLowerCase(); })) throw new Error('A role with that name exists.');
+      list.push({ id: crypto.randomUUID(), name: name, tier: $('rTier').value, permissions: perms });
+      $('cfg').value = JSON.stringify(cfg, null, 2); summary(cfg); $('cfgMsg').textContent = 'Role added below. Press "Publish to all PCs" to send it.'; $('cfgMsg').className = 'okt';
+    } catch (e) { $('cfgMsg').textContent = e.message; $('cfgMsg').className = 'err'; }
+  };
+  $('cfgReload').onclick = function () { show('roles'); };
+  $('cfgPublish').onclick = async function () {
+    try {
+      var cfg = parseCfg();
+      if (!confirm('Publish this configuration to every PC of ' + clientName(clientId) + '?')) return;
+      var rev = await rpc('w360_admin_put_configuration', { p_client_id: clientId, p_payload: cfg });
+      $('cfgMsg').textContent = 'Published as revision ' + rev + '. PCs pick it up at their next sync.'; $('cfgMsg').className = 'okt';
+      await renderRoles();
+    } catch (e) { $('cfgMsg').textContent = e.message || String(e); $('cfgMsg').className = 'err'; }
+  };
+
+  // ---------- codes & conflicts ----------
+  $('codeJoin').onclick = async function () { try { if (!clientId) throw new Error('Pick a company first.'); $('codeOut').textContent = await rpc('w360_admin_new_code', { p_client_id: clientId }); } catch (e) { showErr(e); } };
+  $('codeNew').onclick = async function () { try { $('codeOut').textContent = await rpc('w360_admin_new_code', { p_client_id: null }); } catch (e) { showErr(e); } };
+  async function renderConflicts() {
+    var rows = await rpc('w360_admin_conflicts', { p_client_id: clientId || null });
+    $('tab-conflicts').innerHTML = '<h2>Open sync conflicts</h2><p class="muted">Two PCs changed the same record. Nothing was overwritten; the incoming version is kept for review.</p>' + table([
+      { h: 'Company', f: function (r) { return esc(clientName(r.client_id)); } }, { h: 'Type', f: function (r) { return esc(r.entity_type); } },
+      { h: 'Cloud rev.', f: function (r) { return r.existing_revision; } }, { h: 'Incoming rev.', f: function (r) { return r.incoming_revision; } }, { h: 'Detected', f: function (r) { return when(r.detected_at); } }], false);
+  }
+
+  // ---------- resume an existing session ----------
+  (async function () {
+    var url = localStorage.getItem('w360.url'), key = localStorage.getItem('w360.key');
+    if (!url || !key || !window.supabase) return;
+    try { sb = window.supabase.createClient(url, key); var s = await sb.auth.getSession(); if (s.data.session) await start(s.data.session.user); } catch (e) { $('loginErr').textContent = e.message || ''; }
+  })();
+})();
+</script>
+</body>
+</html>

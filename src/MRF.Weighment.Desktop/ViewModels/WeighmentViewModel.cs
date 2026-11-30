@@ -242,6 +242,15 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         if (value is not null)
         {
             VehicleNumber = value.Number;
+
+            // Auto-fill the vehicle type from the vehicle master.
+            if (VehicleTypeFilter?.Id != value.VehicleTypeId
+                && VehicleTypes.FirstOrDefault(t => t.Id == value.VehicleTypeId) is { } type)
+            {
+                VehicleTypeFilter = type;
+                SelectedVehicle = Vehicles.FirstOrDefault(v => v.Id == value.Id) ?? value;
+            }
+
             if (!string.IsNullOrWhiteSpace(value.DriverName))
             {
                 DriverName = value.DriverName;

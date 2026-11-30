@@ -177,6 +177,7 @@ public sealed class WeighmentDbContext : DbContext
         b.Property(u => u.DisplayName).HasMaxLength(100).IsRequired();
         b.Property(u => u.PasswordHash).HasMaxLength(200).IsRequired();
         b.Property(u => u.Revision).IsConcurrencyToken();
+        b.Property(u => u.CustomRoleId).HasColumnName("custom_role_id");
         b.HasIndex(u => new { u.ClientId, u.Username }).IsUnique();
         b.HasOne<Client>().WithMany().HasForeignKey(u => u.ClientId).OnDelete(DeleteBehavior.Restrict);
         b.Property(u => u.SiteIds)

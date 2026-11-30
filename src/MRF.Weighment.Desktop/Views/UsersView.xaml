@@ -1,0 +1,61 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.UsersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="380" />
+    </Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Card}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Users" />
+        <DataGrid AutomationProperties.Name="Users list" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                  AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single">
+          <DataGrid.Columns>
+              <DataGridTextColumn Header="USERNAME" Binding="{Binding Username}" />
+              <DataGridTextColumn Header="NAME" Binding="{Binding DisplayName}" Width="*" />
+              <DataGridTextColumn Header="ROLE" Binding="{Binding RoleName}" />
+              <DataGridTextColumn Header="SITES" Binding="{Binding SitesText}" />
+              <DataGridTextColumn Header="STATUS" Binding="{Binding Status}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="Add / edit user" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="USERNAME" />
+        <TextBox AutomationProperties.Name="Username field" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding IsEditing, Converter={StaticResource InverseBool}}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="FULL NAME" />
+        <TextBox AutomationProperties.Name="Full name field" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="ROLE" />
+        <ComboBox AutomationProperties.Name="Role" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="SITES (none ticked = all sites)" />
+        <ItemsControl ItemsSource="{Binding Sites}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,2" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Style="{StaticResource FieldLabel}" Text="TEMPORARY PASSWORD" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Generate" Command="{Binding GeneratePasswordCommand}" Margin="8,0,0,0" />
+          <TextBox AutomationProperties.Name="Temporary password field" Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" />
+        </DockPanel>
+        <TextBlock Foreground="{StaticResource Slate500}" FontSize="11" TextWrapping="Wrap"
+                   Text="Used for a new user, or when you press Reset password. The user must change it at the first sign-in." />
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" TextWrapping="Wrap" />
+        <WrapPanel Margin="0,12,0,0">
+          <Button Content="New" Command="{Binding NewCommand}" Margin="0,0,8,8" />
+          <Button Style="{StaticResource PrimaryButton}" Content="Save" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
+          <Button Content="Reset password" Command="{Binding ResetPasswordCommand}" Margin="0,0,8,8" IsEnabled="{Binding IsEditing}" />
+          <Button Content="{Binding ActiveButtonText}" Command="{Binding ToggleActiveCommand}" Margin="0,0,8,8" IsEnabled="{Binding IsEditing}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

@@ -61,3 +61,37 @@ select client_id, entity_type, count(*) from w360.documents group by 1, 2 order 
 ## Revoking an installation
 
 Delete or ban its user under **Authentication → Users**. That installation's sync stops at the next attempt. Its local data stays on the PC.
+
+## Super Admin web console (online)
+
+A single web page, `web/admin/index.html`, lets a Super Admin see everything online: registered companies, their PCs (online or not, queue size, app version), and their vehicles, waste types, locations, users, weighments, slip prints and audit trail. It can also issue registration codes and publish roles and settings to every PC of a company.
+
+**One-time setup**
+
+1. In the SQL Editor, run `supabase/migrations/20261130000001_w360_superadmin.sql` (after the two earlier files). It only adds functions that refuse anyone who is not a Super Admin.
+2. In **Authentication → Users → Add user**, create your own login (a real email and a strong password, *Auto Confirm User* on).
+3. Make it a Super Admin. Only a project admin can do this, never the user themselves:
+
+   ```sql
+   update auth.users
+      set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "superadmin"}'::jsonb
+    where email = 'you@yourcompany.in';
+   ```
+
+4. Open `web/admin/index.html`: double-click it, or host the `web/admin` folder on any static host (Netlify, GitHub Pages, Cloudflare Pages). Use HTTPS if you host it, and keep the link to yourself. Enter the project URL and the **anon / publishable** key (never `service_role`), then sign in with your Super Admin login.
+
+**What each tab does**
+
+| Tab | Use |
+|---|---|
+| Companies | All registered companies with sites, PCs, users, weighment totals and last activity. Click one to select it. |
+| PCs | Every installation, with last contact, uploads waiting, and app version. Block a PC by banning its login under Authentication → Users. |
+| Data | Browse and search a selected company's weighments, slips, vehicles, waste types, locations, destinations, users and audit. Click a row for the full record. Download the page as CSV. |
+| Roles & settings | See the company's roles. Add a custom role, or edit the configuration JSON, then **Publish to all PCs**. The PCs pull it at their next sync and users get new permissions at their next sign-in. |
+| Registration codes | One-time codes for a new PC of a company, or for a new company. |
+| Sync conflicts | Records two PCs changed at once. Nothing is overwritten. |
+
+**Limits to know**
+- Data appears online only after a PC has synced it. A PC that is offline shows its last upload.
+- Users are uploaded for viewing without passwords. Create or reset users on the PC (Users page); the web console cannot set passwords.
+- A configuration published here is refused by a PC that has unsynced local setting changes; the PC records a conflict instead of losing its edit.

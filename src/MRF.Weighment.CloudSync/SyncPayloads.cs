@@ -66,7 +66,7 @@ internal static class SyncPayloads
             case "user":
                 var u = await db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
                 return u is null ? null : new Built(
-                    ToNode(new { u.Id, u.ClientId, u.Username, u.DisplayName, u.Role, u.SiteIds, u.IsActive, u.CreatedAtUtc, u.UpdatedAtUtc, u.Revision }),
+                    ToNode(new { u.Id, u.ClientId, u.Username, u.DisplayName, u.Role, u.CustomRoleId, u.SiteIds, u.IsActive, u.CreatedAtUtc, u.UpdatedAtUtc, u.Revision }),
                     u.Revision,
                     null);
             case "client_configuration":

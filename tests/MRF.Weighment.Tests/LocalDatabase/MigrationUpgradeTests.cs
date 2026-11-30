@@ -22,7 +22,11 @@ public class MigrationUpgradeTests
         {
             // An installation provisioned on the first released schema.
             await h.RunAsync<WeighmentDbContext>(db => db.GetService<IMigrator>().MigrateAsync("20261125131622_InitialCreate"));
+            // Provisioning writes through the current model, which has columns added since; add them
+            // for the insert only, then remove them so the database is back at the old schema.
+            await h.RunAsync<WeighmentDbContext>(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE users ADD COLUMN custom_role_id TEXT NULL"));
             await h.ProvisionAsync();
+            await h.RunAsync<WeighmentDbContext>(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE users DROP COLUMN custom_role_id"));
 
             var backup = await h.RunAsync<WeighmentDbContext, string?>(db => LocalDatabaseSetup.InitializeAsync(db, backupDir));
 

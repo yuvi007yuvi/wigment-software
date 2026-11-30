@@ -8,9 +8,9 @@ using MRF.Weighment.Domain.Security;
 
 namespace MRF.Weighment.Application.Security;
 
-public sealed record CreateUserCommand(string Username, string DisplayName, UserRole Role, IReadOnlyList<Guid> SiteIds, string InitialPassword);
+public sealed record CreateUserCommand(string Username, string DisplayName, UserRole Role, IReadOnlyList<Guid> SiteIds, string InitialPassword, Guid? CustomRoleId = null);
 
-public sealed record UpdateUserCommand(Guid UserId, int ExpectedRevision, string DisplayName, UserRole Role, IReadOnlyList<Guid> SiteIds);
+public sealed record UpdateUserCommand(Guid UserId, int ExpectedRevision, string DisplayName, UserRole Role, IReadOnlyList<Guid> SiteIds, Guid? CustomRoleId = null);
 
 public sealed record UserSummary(
     Guid Id,
@@ -21,12 +21,13 @@ public sealed record UserSummary(
     bool IsActive,
     bool MustChangePassword,
     DateTimeOffset? LastSignInAtUtc,
-    int Revision)
+    int Revision,
+    Guid? CustomRoleId = null)
 {
     public static UserSummary From(User u)
     {
         ArgumentNullException.ThrowIfNull(u);
-        return new(u.Id, u.Username, u.DisplayName, u.Role, u.SiteIds, u.IsActive, u.MustChangePassword, u.LastSignInAtUtc, u.Revision);
+        return new(u.Id, u.Username, u.DisplayName, u.Role, u.SiteIds, u.IsActive, u.MustChangePassword, u.LastSignInAtUtc, u.Revision, u.CustomRoleId);
     }
 }
 
@@ -73,7 +74,8 @@ public sealed class UserManagementService
     {
         ArgumentNullException.ThrowIfNull(command);
         _recorder.Require(Permission.ManageUsers);
-        EnsureCanGrant(command.Role);
+        var security = await GetSecurityAsync(cancellationToken).ConfigureAwait(false);
+        var role = ResolveRole(security, command.Role, command.CustomRoleId);
         await EnsureSitesBelongToClientAsync(command.SiteIds, cancellationToken).ConfigureAwait(false);
 
         var username = User.NormalizeUsername(command.Username);
@@ -82,11 +84,10 @@ public sealed class UserManagementService
             throw new DomainException("user.username_taken", $"Username '{username}' is already in use.");
         }
 
-        var security = await GetSecurityAsync(cancellationToken).ConfigureAwait(false);
         PasswordPolicy.EnsureAcceptable(command.InitialPassword, username, security);
 
         var now = _recorder.Now;
-        var user = User.Create(Entity.NewId(), _session.ClientId, username, command.DisplayName, command.Role, _hasher.Hash(command.InitialPassword), command.SiteIds, now);
+        var user = User.Create(Entity.NewId(), _session.ClientId, username, command.DisplayName, role, _hasher.Hash(command.InitialPassword), command.SiteIds, now, customRoleId: command.CustomRoleId);
         _users.Add(user);
         _recorder.Record(AuditAction.UserCreated, user.ClientId, null, AuthenticationService.UserEntityType, user.Id, user.Revision, null, ChangeRecorder.Snapshot(UserSummary.From(user)), null, now);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -100,22 +101,22 @@ public sealed class UserManagementService
 
         var user = await LoadAsync(command.UserId, command.ExpectedRevision, cancellationToken).ConfigureAwait(false);
         EnsureCanManage(user);
-        EnsureCanGrant(command.Role);
+        var role = ResolveRole(await GetSecurityAsync(cancellationToken).ConfigureAwait(false), command.Role, command.CustomRoleId);
         await EnsureSitesBelongToClientAsync(command.SiteIds, cancellationToken).ConfigureAwait(false);
 
-        if (user.Id == _session.UserId && command.Role != user.Role)
+        if (user.Id == _session.UserId && (role != user.Role || command.CustomRoleId != user.CustomRoleId))
         {
             throw new DomainException("user.self_role", "You cannot change your own role.");
         }
 
-        if (user.Role == UserRole.ClientAdmin && command.Role != UserRole.ClientAdmin)
+        if (user.Role == UserRole.ClientAdmin && role != UserRole.ClientAdmin)
         {
             await EnsureAnotherActiveAdminAsync(user, cancellationToken).ConfigureAwait(false);
         }
 
         var previous = ChangeRecorder.Snapshot(UserSummary.From(user));
         var now = _recorder.Now;
-        user.Update(command.DisplayName, command.Role, command.SiteIds, now);
+        user.Update(command.DisplayName, role, command.SiteIds, now, command.CustomRoleId);
         _recorder.Record(AuditAction.UserUpdated, user.ClientId, null, AuthenticationService.UserEntityType, user.Id, user.Revision, previous, ChangeRecorder.Snapshot(UserSummary.From(user)), null, now);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return UserSummary.From(user);
@@ -164,6 +165,29 @@ public sealed class UserManagementService
         _recorder.Record(AuditAction.UserPasswordReset, user.ClientId, null, AuthenticationService.UserEntityType, user.Id, user.Revision, null, null, "Reset by administrator", now);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return UserSummary.From(user);
+    }
+
+    /// <summary>
+    /// The role a user will hold: a custom role's tier, or the built-in role. Nobody can hand out a
+    /// tier above their own, nor a custom role holding permissions they do not have themselves.
+    /// </summary>
+    private UserRole ResolveRole(SecuritySettings security, UserRole requested, Guid? customRoleId)
+    {
+        if (customRoleId is null)
+        {
+            EnsureCanGrant(requested);
+            return requested;
+        }
+
+        var custom = security.CustomRoles.FirstOrDefault(r => r.Id == customRoleId)
+            ?? throw new DomainException("user.custom_role_unknown", "That role no longer exists.");
+        EnsureCanGrant(custom.Tier);
+        if (_session.Role != UserRole.ClientAdmin && custom.Permissions.Any(p => !_session.Permissions.Contains(p)))
+        {
+            throw new AccessDeniedException("You cannot assign a role with permissions you do not have yourself.");
+        }
+
+        return custom.Tier;
     }
 
     private void EnsureCanGrant(UserRole role)

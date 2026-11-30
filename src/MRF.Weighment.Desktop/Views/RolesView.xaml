@@ -1,0 +1,75 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.RolesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <UserControl.Resources>
+    <CollectionViewSource x:Key="PermissionsView" Source="{Binding Permissions}">
+      <CollectionViewSource.GroupDescriptions>
+        <PropertyGroupDescription PropertyName="Group" />
+      </CollectionViewSource.GroupDescriptions>
+    </CollectionViewSource>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="280" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Card}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Roles" />
+        <Button DockPanel.Dock="Bottom" Content="New custom role" Command="{Binding NewRoleCommand}" Margin="0,12,0,0" />
+        <ListBox AutomationProperties.Name="Roles list" ItemsSource="{Binding Roles}" SelectedItem="{Binding Selected}" BorderThickness="0" />
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Card}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+          <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="Save" Command="{Binding SaveCommand}" Margin="0,0,8,0" />
+            <Button Content="Restore defaults" Command="{Binding ResetDefaultsCommand}" IsEnabled="{Binding CanReset}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource DangerButton}" Content="Delete role" Command="{Binding DeleteCommand}" IsEnabled="{Binding CanDelete}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Heading}" />
+          <Grid IsEnabled="{Binding CanRename}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="160" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Style="{StaticResource FieldLabel}" Text="ROLE NAME" />
+              <TextBox AutomationProperties.Name="Role name field" Text="{Binding RoleName, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Style="{StaticResource FieldLabel}" Text="LEVEL" />
+              <ComboBox ItemsSource="{Binding Tiers}" SelectedItem="{Binding Tier}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Foreground="{StaticResource Slate500}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,6"
+                     Text="Level (Operator or Supervisor) decides who may manage this role: nobody can assign or manage a role above their own level. Client Admin always keeps Manage Users and Manage Client Settings." />
+        </StackPanel>
+        <ListBox ItemsSource="{Binding Source={StaticResource PermissionsView}}" BorderThickness="0">
+          <ListBox.GroupStyle>
+            <GroupStyle>
+              <GroupStyle.HeaderTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="0,10,0,4" />
+                </DataTemplate>
+              </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+          </ListBox.GroupStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="12,2,0,2" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

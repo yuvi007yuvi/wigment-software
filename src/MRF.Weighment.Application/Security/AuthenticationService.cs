@@ -115,7 +115,7 @@ public sealed class AuthenticationService
         _recorder.RecordAs(user.Id, AuditAction.UserLogin, identity.ClientId, identity.SiteId, UserEntityType, user.Id, user.Revision, null, null, null, now, enqueueSync: false);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        var signedIn = new SignedInUser(user.Id, user.Username, user.DisplayName, user.Role, security.PermissionsFor(user.Role), user.MustChangePassword);
+        var signedIn = new SignedInUser(user.Id, user.Username, user.DisplayName, user.Role, security.PermissionsFor(user.Role, user.CustomRoleId), user.MustChangePassword, security.CustomRoles.FirstOrDefault(r => r.Id == user.CustomRoleId)?.Name);
         _session.SignIn(signedIn);
         return signedIn;
     }

@@ -118,7 +118,7 @@ Press **Save hardware settings**.
 1. **Settings:** choose the weighing method, which is two-pass (gross then tare, or the reverse) or single-pass with a stored tare. Also choose the weighment screen layout and the slip options for this site.
 2. Add the masters on the matching menu pages: **Vehicles** (with stored tare, if you use single-pass), **Vehicle types**, **Materials**, **Sources** and **Destinations**.
    **Faster: import from a spreadsheet.** Keep one Excel or CSV sheet per project and load it on every PC from **Project Data** (left menu): vehicles (number, type, driver, mobile, owner, tare), waste types, locations/sources, destinations and vehicle types. Choose what to import, press **Save blank template…** to get the column headings, fill it in Excel, then **Import**. Rows that already exist are skipped, so you can import the same file again, and rows with problems are listed with their row number.
-3. Create operator accounts for the people who will weigh. Operators see only the screens their role allows.
+3. **Users and roles.** Open **Users** to add the people who will weigh: username, name, role, the sites they may work at (none ticked means all sites) and a temporary password (use **Generate**). They must change it at their first sign-in. Open **Roles** to see or change what each role may do, restore a built-in role's defaults, or create your own roles such as "Gate Supervisor" (a level of Operator or Supervisor decides who can manage it). A role that still has users cannot be deleted. Changes apply when a person next signs in. Operators see only the screens their role allows.
 
 ---
 
