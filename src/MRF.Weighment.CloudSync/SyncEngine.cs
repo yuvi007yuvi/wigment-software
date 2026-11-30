@@ -56,6 +56,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
     private readonly TimeProvider _time;
     private readonly ILogger<SyncEngine> _logger;
     private readonly string _appVersion;
+    private readonly ICloudAccountProvisioner? _provisioner;
     private readonly SemaphoreSlim _runLock = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0);
 
@@ -71,8 +72,10 @@ public sealed partial class SyncEngine : IAsyncDisposable
         Func<CloudSettings, ICloudSyncClient> clientFactory,
         TimeProvider time,
         ILogger<SyncEngine> logger,
-        string appVersion)
+        string appVersion,
+        ICloudAccountProvisioner? provisioner = null)
     {
+        _provisioner = provisioner;
         _scopes = scopes;
         _credentials = credentials;
         _clientFactory = clientFactory;
@@ -156,6 +159,43 @@ public sealed partial class SyncEngine : IAsyncDisposable
         catch (ArgumentException ex)
         {
             return ex.Message;
+        }
+        catch (CloudAuthorizationException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && !cancellationToken.IsCancellationRequested)
+        {
+            return "Cloud unreachable: " + ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// One-step connection from a Super Admin activation code: creates this PC's own cloud login,
+    /// registers its ids with the code's one-time registration code, checks the connection and only
+    /// then saves the credentials. Returns null on success, otherwise a message for the screen.
+    /// </summary>
+    public async Task<string?> ActivateAsync(ActivationCode code, Guid clientId, Guid siteId, Guid installationId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        if (_provisioner is null)
+        {
+            return "Automatic setup is not available in this build.";
+        }
+
+        try
+        {
+            var settings = await _provisioner.CreateAccountAsync(code, cancellationToken).ConfigureAwait(false);
+            var error = await TestAsync(settings, new Enrollment(code.RegistrationCode, clientId, siteId, installationId), cancellationToken).ConfigureAwait(false);
+            if (error is not null)
+            {
+                return error;
+            }
+
+            _credentials.Save(settings);
+            ResetClient();
+            RequestSync();
+            return null;
         }
         catch (CloudAuthorizationException ex)
         {

@@ -15,6 +15,7 @@ public static class CloudSyncServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ICloudCredentialStore>(_ => new DpapiCredentialStore(credentialFile));
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
+        services.AddSingleton<ICloudAccountProvisioner>(sp => new SupabaseAccountProvisioner(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp =>
         {
             var http = sp.GetRequiredService<HttpClient>();
@@ -25,7 +26,8 @@ public static class CloudSyncServiceCollectionExtensions
                 settings => new SupabaseSyncClient(http, settings, time),
                 time,
                 sp.GetRequiredService<ILogger<SyncEngine>>(),
-                appVersion);
+                appVersion,
+                sp.GetRequiredService<ICloudAccountProvisioner>());
         });
         return services;
     }

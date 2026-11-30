@@ -185,7 +185,8 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
         var p = _session.Permissions;
         ManualEntryAllowed = _rules.ManualEntryAllowed && p.Contains(Permission.EnterManualWeight);
-        CanOverrideTare = IsSinglePass && _rules.AllowTareOverride && p.Contains(Permission.EnterManualWeight);
+        // The tare override box is only offered on the Simple layout; the Standard (normal) layout never shows it.
+        CanOverrideTare = IsSinglePass && IsSimple && _rules.AllowTareOverride && p.Contains(Permission.EnterManualWeight);
         CanCancel = p.Contains(Permission.CancelTransaction);
         CanPrint = p.Contains(Permission.PrintSlip);
         LastCompletedId = null;

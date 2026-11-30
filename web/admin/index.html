@@ -152,14 +152,15 @@
     </section>
 
     <section id="tab-codes" class="card" hidden>
-      <h2>Registration code for a new PC</h2>
-      <p class="muted">A code works once and expires in 7 days. For another PC of the selected company use the first button; for a completely new company use the second.</p>
+      <h2>Activation code for a new PC</h2>
+      <p class="muted">Make a code, send it to the person at the PC, and they paste it into <b>Cloud Sync &rarr; Quick connect</b> in the app. Nothing else to type: the PC creates its own cloud login and registers itself. A code works once and expires in 7 days.</p>
       <p class="row">
-        <button class="primary" id="codeJoin">Code for the selected company</button>
+        <button class="primary" id="codeJoin">Code for another PC of the selected company</button>
         <button class="secondary" id="codeNew">Code for a new company</button>
       </p>
-      <p id="codeOut" style="font:600 22px Consolas,monospace"></p>
-      <p class="muted">Also create the PC's own cloud login (Supabase &rarr; Authentication &rarr; Users &rarr; Add user, auto-confirm), then enter the project URL, key, that login and the code on the PC's Cloud sync page.</p>
+      <textarea id="codeOut" readonly spellcheck="false" style="min-height:110px" placeholder="The activation code appears here"></textarea>
+      <p class="row"><button class="secondary" id="codeCopy">Copy code</button><span id="codeMsg" class="okt"></span></p>
+      <p class="muted">One-time cloud setting: in Supabase turn <b>off</b> Authentication &rarr; Sign In / Providers &rarr; Email &rarr; &ldquo;Confirm email&rdquo;, so a PC can create its own login. A new login has no rights until its code is used.</p>
     </section>
 
     <section id="tab-conflicts" class="card" hidden></section>
@@ -429,8 +430,18 @@
   };
 
   // ---------- codes & conflicts ----------
-  $('codeJoin').onclick = async function () { try { if (!clientId) throw new Error('Pick a company first.'); $('codeOut').textContent = await rpc('w360_admin_new_code', { p_client_id: clientId }); } catch (e) { showErr(e); } };
-  $('codeNew').onclick = async function () { try { $('codeOut').textContent = await rpc('w360_admin_new_code', { p_client_id: null }); } catch (e) { showErr(e); } };
+  function b64url(t) { return btoa(unescape(encodeURIComponent(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  async function makeActivation(cid) {
+    var reg = await rpc('w360_admin_new_code', { p_client_id: cid });
+    var url = (localStorage.getItem('w360.url') || '').replace(/\/+$/, '') + '/';
+    var code = 'W360.' + b64url(JSON.stringify({ v: 1, u: url, k: localStorage.getItem('w360.key') || '', c: reg, m: $('who').textContent }));
+    $('codeOut').value = code; $('codeMsg').textContent = '';
+  }
+  $('codeJoin').onclick = async function () { try { if (!clientId) throw new Error('Pick a company first.'); await makeActivation(clientId); } catch (e) { showErr(e); } };
+  $('codeNew').onclick = async function () { try { await makeActivation(null); } catch (e) { showErr(e); } };
+  $('codeCopy').onclick = async function () {
+    try { $('codeOut').select(); await navigator.clipboard.writeText($('codeOut').value); $('codeMsg').textContent = 'Copied.'; } catch (e) { document.execCommand('copy'); $('codeMsg').textContent = 'Copied.'; }
+  };
   async function renderConflicts() {
     var rows = await rpc('w360_admin_conflicts', { p_client_id: clientId || null });
     $('tab-conflicts').innerHTML = '<h2>Open sync conflicts</h2><p class="muted">Two PCs changed the same record. Nothing was overwritten; the incoming version is kept for review.</p>' + table([

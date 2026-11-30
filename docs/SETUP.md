@@ -130,21 +130,15 @@ The app is offline-first. Weighments are always saved locally and uploaded when 
 1. `supabase/migrations/20261125000001_w360_sync.sql`
 2. `supabase/migrations/20261126000001_w360_enrollment.sql`
 
-**Super Admin, once per PC:**
-1. Under **Authentication → Users → Add user**, create a user for the PC, such as `install-a1.site1@yourcompany.in`, with a strong password and *Auto Confirm User* turned on.
-2. Create a one-time registration code in the SQL Editor. It is valid for 7 days:
-   ```sql
-   select w360.new_enrollment_code();                 -- new client
-   select w360.new_enrollment_code('<client uuid>');  -- PC joining an existing client
-   ```
+**One-time Supabase setting:** under **Authentication → Sign In / Providers → Email**, turn **off** "Confirm email". This lets a PC create its own cloud login. That login has no rights until its code is used.
 
-**On the PC (Cloud sync page):** enter the
-- Supabase project URL (`https://<project>.supabase.co`);
-- **anon / publishable** key. Never use the `service_role` key;
-- installation email and password;
-- registration code (first time only).
+**Per PC (the easy way):**
+1. Super Admin: open the web console (`web/admin`), go to **Registration codes**, pick the company (or choose a new company), and press the code button. Copy the **activation code**.
+2. At the PC: open **Cloud Sync → Quick connect**, paste the code and press **Connect**.
 
-Then press **Save & test**. The credentials are stored encrypted on the PC. *Sync status* should show the PC as connected.
+That's all. The PC creates its own login, registers itself and starts syncing. The code carries the project URL and the public key, so nothing else is typed. A code works once and expires in 7 days.
+
+**Manual setup (advanced, only if Quick connect cannot be used):** create a Supabase Auth user for the PC (*Auto Confirm User* on), make a one-time code in the SQL Editor with `select w360.new_enrollment_code();` (or with a client uuid for an existing client), then on the PC open **Cloud Sync → Advanced** and enter the project URL, the **anon / publishable** key (never `service_role`), the login, and the code.
 
 The manual registration method, plus monitoring and revoking a PC, is described in [supabase/admin/README.md](../supabase/admin/README.md).
 

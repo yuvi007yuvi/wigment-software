@@ -3,7 +3,22 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-      <Border Style="{StaticResource Card}" VerticalAlignment="Top" Width="560" Margin="0,0,16,0">
+      <StackPanel Width="560" Margin="0,0,16,0">
+      <Border Style="{StaticResource Card}" VerticalAlignment="Top" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="Quick connect" />
+          <TextBlock Foreground="{StaticResource Slate600}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Text="Paste the activation code from the Super Admin web console (Registration codes tab). That is all: this PC creates its own cloud login and registers itself." />
+          <TextBox AutomationProperties.Name="Activation code" Text="{Binding ActivationCodeText, UpdateSourceTrigger=PropertyChanged}"
+                   FontFamily="Consolas" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="70" MaxHeight="120" VerticalScrollBarVisibility="Auto" />
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+          <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" TextWrapping="Wrap" />
+          <Button Style="{StaticResource PrimaryButton}" Content="Connect" Command="{Binding ConnectCommand}" HorizontalAlignment="Left" Margin="0,12,0,0"
+                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+        </StackPanel>
+      </Border>
+      <Expander Header="Advanced: enter the cloud account by hand" Margin="0,0,0,16">
+      <Border Style="{StaticResource Card}" VerticalAlignment="Top">
         <StackPanel>
           <TextBlock Style="{StaticResource CardTitle}" Text="Cloud account (this PC)" />
           <TextBlock Foreground="{StaticResource Slate600}" TextWrapping="Wrap" Margin="0,0,0,8"
@@ -32,6 +47,8 @@
           </StackPanel>
         </StackPanel>
       </Border>
+      </Expander>
+      </StackPanel>
 
       <StackPanel Width="440">
         <Border Style="{StaticResource Card}" Margin="0,0,0,16">

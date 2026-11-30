@@ -40,6 +40,9 @@ public sealed partial class CloudSyncViewModel : ViewModelBase
     /// <summary>One-time code from the Super Admin; registers this PC's ids automatically. Not needed once registered.</summary>
     [ObservableProperty] private string _registrationCode = string.Empty;
     [ObservableProperty] private bool _hasSavedPassword;
+
+    /// <summary>The single activation code from the Super Admin web console: replaces all the manual fields below.</summary>
+    [ObservableProperty] private string _activationCodeText = string.Empty;
     [ObservableProperty] private string? _lastResult;
 
     /// <summary>Short status for the status bar, WSMS style.</summary>
@@ -57,6 +60,38 @@ public sealed partial class CloudSyncViewModel : ViewModelBase
         AnonKey = saved?.AnonKey ?? string.Empty;
         Email = saved?.Email ?? string.Empty;
         HasSavedPassword = saved is not null;
+    }
+
+    /// <summary>Connects with one pasted activation code: no URL, key, login or registration code to type.</summary>
+    [RelayCommand]
+    private async Task ConnectAsync()
+    {
+        ErrorMessage = null;
+        LastResult = null;
+        if (!ActivationCode.TryParse(ActivationCodeText, out var code, out var problem))
+        {
+            ErrorMessage = problem;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var error = await _engine.ActivateAsync(code, _session.ClientId, _session.SiteId, _session.InstallationId).ConfigureAwait(true);
+            if (error is not null)
+            {
+                ErrorMessage = error;
+                return;
+            }
+
+            ActivationCodeText = string.Empty;
+            Load();
+            LastResult = "Connected. This PC is registered and sync has started.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Tests the entered settings and saves them only if the cloud accepts them.</summary>

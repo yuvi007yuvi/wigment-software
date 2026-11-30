@@ -431,4 +431,56 @@ public class SyncEngineTests
         var signedIn = await h.SignInAsync("gate2", "Temp-pass-4242");
         Assert.Equal("Gate Supervisor", signedIn.RoleName);
     }
+
+    // ---- One-step activation ----
+    private sealed class FakeProvisioner(CloudSettings? settings, string? failure = null) : ICloudAccountProvisioner
+    {
+        public int Calls { get; private set; }
+
+        public Task<CloudSettings> CreateAccountAsync(ActivationCode code, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return failure is not null ? throw new CloudAuthorizationException(failure) : Task.FromResult(settings!);
+        }
+    }
+
+    private static readonly ActivationCode Activation = new(new Uri("https://example.supabase.co"), "anon-key", "GOOD-CODE", "admin@example.org");
+
+    [Fact]
+    public async Task Activation_creates_the_login_registers_the_pc_and_saves_the_credentials()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        var identity = await h.ProvisionAsync();
+        var store = new MemoryStore(null);
+        var cloud = new FakeCloud();
+        var provisioner = new FakeProvisioner(Settings);
+        await using var engine = new SyncEngine(h.Services.GetRequiredService<IServiceScopeFactory>(), store, _ => cloud, TimeProvider.System, NullLogger<SyncEngine>.Instance, "test", provisioner);
+
+        var error = await engine.ActivateAsync(Activation, identity.ClientId, identity.SiteId, identity.InstallationId);
+
+        Assert.Null(error);
+        Assert.Equal(1, provisioner.Calls);
+        Assert.Equal(Settings, store.Value);
+        Assert.Equal(1, cloud.Heartbeats);
+        var enrolled = Assert.Single(cloud.Enrollments);
+        Assert.Equal(("GOOD-CODE", identity.ClientId, identity.SiteId, identity.InstallationId), (enrolled.Code, enrolled.ClientId, enrolled.SiteId, enrolled.InstallationId));
+    }
+
+    [Fact]
+    public async Task A_failed_activation_saves_nothing_and_says_why()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        var identity = await h.ProvisionAsync();
+
+        var store1 = new MemoryStore(null);
+        await using var noAccount = new SyncEngine(h.Services.GetRequiredService<IServiceScopeFactory>(), store1, _ => new FakeCloud(), TimeProvider.System, NullLogger<SyncEngine>.Instance, "test", new FakeProvisioner(null, "waiting for email confirmation"));
+        Assert.Contains("email confirmation", await noAccount.ActivateAsync(Activation, identity.ClientId, identity.SiteId, identity.InstallationId), StringComparison.Ordinal);
+        Assert.Null(store1.Value);
+
+        var store2 = new MemoryStore(null);
+        var badCode = new FakeCloud();
+        await using var rejected = new SyncEngine(h.Services.GetRequiredService<IServiceScopeFactory>(), store2, _ => badCode, TimeProvider.System, NullLogger<SyncEngine>.Instance, "test", new FakeProvisioner(Settings));
+        Assert.Contains("invalid, used or expired", await rejected.ActivateAsync(Activation with { RegistrationCode = "WRONG" }, identity.ClientId, identity.SiteId, identity.InstallationId), StringComparison.Ordinal);
+        Assert.Null(store2.Value);
+    }
 }
