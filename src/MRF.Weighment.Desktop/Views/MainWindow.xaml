@@ -21,6 +21,7 @@
     <DataTemplate DataType="{x:Type vm:WeighingSettingsViewModel}"><views:WeighingSettingsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:CloudSyncViewModel}"><views:CloudSyncView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DataImportViewModel}"><views:DataImportView /></DataTemplate>
 
     <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
       <Setter Property="Margin" Value="8,1" />

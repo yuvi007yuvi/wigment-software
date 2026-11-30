@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ViewModelBase
         TransactionsViewModel transactions,
         MastersViewModel masters,
         FleetPagesViewModel fleet,
+        DataImportViewModel dataImport,
         HardwareSettingsViewModel hardware,
         WeighingSettingsViewModel weighingSettings,
         DiagnosticsViewModel diagnostics,
@@ -82,6 +83,12 @@ public sealed partial class MainViewModel : ViewModelBase
         Transactions = transactions;
         Masters = masters;
         Fleet = fleet;
+        DataImport = dataImport;
+        DataImport.Changed += async (_, _) =>
+        {
+            await Masters.LoadAsync().ConfigureAwait(true);
+            await ReloadWeighmentAsync().ConfigureAwait(true);
+        };
         Hardware = hardware;
         Live = weighment.Live;
 
@@ -105,6 +112,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public MastersViewModel Masters { get; }
 
     public FleetPagesViewModel Fleet { get; }
+
+    public DataImportViewModel DataImport { get; }
 
     public HardwareSettingsViewModel Hardware { get; }
 
@@ -264,6 +273,7 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Materials", "", Masters, Masters.LoadAsync));
             NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync, _site?.Configuration.Weighment.SourceMenuLabel));
             NavItems.Add(new NavItem("Destinations", "", Fleet.Destinations, Fleet.Destinations.LoadAsync));
+            NavItems.Add(new NavItem("ProjectData", "", DataImport));
         }
 
         if (p.Contains(Permission.ManageClientSettings))

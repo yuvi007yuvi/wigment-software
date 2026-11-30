@@ -70,7 +70,9 @@ The first time the app starts, it shows the **Setup** screen. Fill in:
 - **Installation code:** a short code for this PC, such as `A1`. If a site has more than one weighbridge PC, give each one a **different** code. Slip numbers include it, so two offline PCs never issue the same slip number.
 - **First administrator:** username, display name and password.
 
-Press **Set up**, then sign in as that administrator.
+Setup has three steps (Client, Site and installation, First administrator). Press **Auto fill** on any step to fill the blank fields: codes are made from the names, the country is taken from Windows, the time zone and computer name from this PC, and the installation code is `A1`. On the last step it also generates a strong password and shows it once, so write it down. Anything you have already typed is kept. Placeholders such as "To be updated" and phone `0000000000` should be replaced with real details.
+
+Press **Next** through the steps, then **Set up**, then sign in as that administrator.
 
 ---
 
@@ -115,6 +117,7 @@ Press **Save hardware settings**.
 
 1. **Settings:** choose the weighing method, which is two-pass (gross then tare, or the reverse) or single-pass with a stored tare. Also choose the weighment screen layout and the slip options for this site.
 2. Add the masters on the matching menu pages: **Vehicles** (with stored tare, if you use single-pass), **Vehicle types**, **Materials**, **Sources** and **Destinations**.
+   **Faster: import from a spreadsheet.** Keep one Excel or CSV sheet per project and load it on every PC from **Project Data** (left menu): vehicles (number, type, driver, mobile, owner, tare), waste types, locations/sources, destinations and vehicle types. Choose what to import, press **Save blank template…** to get the column headings, fill it in Excel, then **Import**. Rows that already exist are skipped, so you can import the same file again, and rows with problems are listed with their row number.
 3. Create operator accounts for the people who will weigh. Operators see only the screens their role allows.
 
 ---

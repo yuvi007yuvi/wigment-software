@@ -1,0 +1,36 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.DataImportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+      <Border Style="{StaticResource Card}" VerticalAlignment="Top" Width="560" Margin="0,0,16,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="Import project data" />
+          <TextBlock Foreground="{StaticResource Slate600}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Text="Keep one spreadsheet per project with its vehicles, waste types, locations and destinations, and load it here on every PC instead of typing each record." />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="WHAT TO IMPORT" />
+          <ComboBox AutomationProperties.Name="Import kind" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" />
+          <TextBlock Foreground="{StaticResource Slate500}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding Help}" />
+          <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+          <TextBlock Style="{StaticResource SuccessText}" TextWrapping="Wrap" Text="{Binding LastResult}" />
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="Import Excel / CSV file…" Click="OnImport" Margin="0,0,8,0" />
+            <Button Content="Save blank template…" Click="OnTemplate" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" VerticalAlignment="Top" Width="440">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="Rows not imported" />
+          <ItemsControl ItemsSource="{Binding Messages}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

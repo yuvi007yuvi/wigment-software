@@ -11,7 +11,10 @@ public partial class SetupWindow : Window
     {
         InitializeComponent();
         DataContext = _viewModel = viewModel;
+        viewModel.PasswordGenerated += (_, password) => PasswordBox.Password = ConfirmBox.Password = password;
     }
+
+    private void OnNext(object sender, RoutedEventArgs e) => _viewModel.TryNext();
 
     // PasswordBox does not support binding by design; passwords go straight to the view model call.
     private async void OnSetUp(object sender, RoutedEventArgs e)

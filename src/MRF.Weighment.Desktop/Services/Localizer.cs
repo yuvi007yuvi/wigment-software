@@ -38,6 +38,7 @@ public sealed class Localizer : INotifyPropertyChanged
         ["Hardware"] = ("Hardware", "हार्डवेयर"),
         ["NoWeighbridge"] = ("No weighbridge configured (manual entry)", "कोई कांटा कॉन्फ़िगर नहीं (मैनुअल प्रविष्टि)"),
         ["CloudNotConfigured"] = ("Cloud sync not configured", "क्लाउड सिंक कॉन्फ़िगर नहीं"),
+        ["ProjectData"] = ("Project Data", "प्रोजेक्ट डेटा"),
         ["CloudSync"] = ("Cloud Sync", "क्लाउड सिंक"),
         ["LanguageButton"] = ("हिन्दी", "English"),
         ["UpdateReady"] = ("New version ready:", "नया संस्करण तैयार:"),
