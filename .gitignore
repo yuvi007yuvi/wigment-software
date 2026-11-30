@@ -11,3 +11,5 @@ logs/
 appsettings.Local.json
 dist/
 software/
+.vercel
+.env*
