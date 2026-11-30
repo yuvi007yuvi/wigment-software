@@ -234,7 +234,7 @@
       { h: 'Sites', f: function (c) { return c.sites; } }, { h: 'PCs', f: function (c) { return c.installations; } }, { h: 'Users', f: function (c) { return c.users; } },
       { h: 'Weighments', f: function (c) { return c.weighments; } }, { h: 'Last weighment', f: function (c) { return when(c.last_weighment_at); } },
       { h: 'Last seen', f: function (c) { return when(c.last_seen_at); } }, { h: 'Conflicts', f: function (c) { return c.open_conflicts > 0 ? pill(c.open_conflicts, 'stale') : '0'; } }
-    ], true);
+    ], clients, true);
     $('tab-companies').querySelectorAll('tr.click').forEach(function (tr) { tr.onclick = function () { clientId = clients[+tr.dataset.i].client_id; $('clientPick').value = clientId; show('data'); }; });
   }
 
@@ -246,7 +246,7 @@
       { h: 'State', f: function (r) { if (!r.last_seen_at) return pill('never seen', 'off'); var m = (Date.now() - new Date(r.last_seen_at)) / 60000; return m < 15 ? pill('online', 'on') : pill(m < 1440 ? 'idle' : 'offline', m < 1440 ? 'stale' : 'off'); } },
       { h: 'Last seen', f: function (r) { return when(r.last_seen_at); } }, { h: 'Waiting to upload', f: function (r) { return r.pending_count == null ? '' : r.pending_count; } },
       { h: 'App version', f: function (r) { return esc(r.app_version || ''); } }
-    ], false);
+    ], rows, false);
   }
 
   // ---------- data ----------
@@ -341,7 +341,7 @@
     var rows = await rpc('w360_admin_conflicts', { p_client_id: clientId || null });
     $('tab-conflicts').innerHTML = '<h2>Open sync conflicts</h2><p class="muted">Two PCs changed the same record. Nothing was overwritten; the incoming version is kept for review.</p>' + table([
       { h: 'Company', f: function (r) { return esc(clientName(r.client_id)); } }, { h: 'Type', f: function (r) { return esc(r.entity_type); } },
-      { h: 'Cloud rev.', f: function (r) { return r.existing_revision; } }, { h: 'Incoming rev.', f: function (r) { return r.incoming_revision; } }, { h: 'Detected', f: function (r) { return when(r.detected_at); } }], false);
+      { h: 'Cloud rev.', f: function (r) { return r.existing_revision; } }, { h: 'Incoming rev.', f: function (r) { return r.incoming_revision; } }, { h: 'Detected', f: function (r) { return when(r.detected_at); } }], rows, false);
   }
 
   // ---------- resume an existing session ----------
