@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Text.Json.Nodes;
 using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Errors;
+using MRF.Weighment.Application.Security;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Common;
@@ -244,6 +247,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
             }
 
             await PullConfigurationAsync(db, client, identity, status, ct).ConfigureAwait(false);
+            await ProcessCommandsAsync(scope.ServiceProvider, db, client, identity, ct).ConfigureAwait(false);
             var pending = await db.SyncOutbox.CountAsync(ct).ConfigureAwait(false);
             await client.HeartbeatAsync(pending, _appVersion, ct).ConfigureAwait(false);
 
@@ -500,6 +504,58 @@ public sealed partial class SyncEngine : IAsyncDisposable
     {
         Volatile.Write(ref _current, snapshot);
         Changed?.Invoke(this, snapshot);
+    }
+
+    /// <summary>
+    /// Applies user requests queued by the Super Admin (create user, reset password, activate or
+    /// deactivate) and reports each one back. A request whose id is already in the audit trail was
+    /// applied before the acknowledgement got through, so it is acknowledged without applying it twice.
+    /// </summary>
+    private static async Task ProcessCommandsAsync(IServiceProvider services, WeighmentDbContext db, ICloudSyncClient client, LocalInstallationRecord identity, CancellationToken ct)
+    {
+        var commands = await client.PullCommandsAsync(ct).ConfigureAwait(false);
+        foreach (var command in commands)
+        {
+            var reason = RemoteUserCommandHandler.ReasonFor(command.Id);
+            bool succeeded;
+            string detail;
+            if (await db.AuditEntries.AnyAsync(a => a.Reason == reason, ct).ConfigureAwait(false))
+            {
+                succeeded = true;
+                detail = "Already applied.";
+            }
+            else
+            {
+                try
+                {
+                    detail = await services.GetRequiredService<RemoteUserCommandHandler>()
+                        .ApplyAsync(identity.ClientId, identity.SiteId, ParseCommand(command), ct).ConfigureAwait(false);
+                    succeeded = true;
+                }
+                catch (Exception ex) when (ex is DomainException or ConcurrencyException or InvalidOperationException)
+                {
+                    succeeded = false;
+                    detail = ex.Message;
+                }
+            }
+
+            await client.AckCommandAsync(command.Id, succeeded, detail, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static RemoteUserCommand ParseCommand(CloudCommand command)
+    {
+        var p = command.Payload;
+        string? Text(string key) => p[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+        return new RemoteUserCommand(
+            command.Id,
+            command.Kind,
+            Text("username") ?? string.Empty,
+            Text("displayName"),
+            Text("role"),
+            Guid.TryParse(Text("customRoleId"), out var roleId) ? roleId : null,
+            Text("password"),
+            p["active"] is JsonValue a && a.TryGetValue<bool>(out var active) ? active : null);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cloud sync run failed ({Reason})")]

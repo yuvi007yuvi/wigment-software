@@ -80,6 +80,7 @@
       <button data-tab="companies" class="active">Companies</button>
       <button data-tab="pcs">PCs</button>
       <button data-tab="data">Data</button>
+      <button data-tab="users">Users</button>
       <button data-tab="roles">Roles &amp; settings</button>
       <button data-tab="codes">Registration codes</button>
       <button data-tab="conflicts">Sync conflicts</button>
@@ -105,6 +106,25 @@
           <button class="secondary" id="next">Next &rarr;</button>
         </p>
       </div>
+    </section>
+
+    <section id="tab-users" hidden>
+      <div class="card">
+        <h2>Add a user on a PC</h2>
+        <p class="muted">The request is sent to that PC and applied at its next sync (usually within a minute when it is online). The PC creates the user and makes them change the temporary password at first sign-in.</p>
+        <div class="row">
+          <div><label for="uPc">PC</label><select id="uPc"></select></div>
+          <div><label for="uName">Username</label><input id="uName" autocomplete="off" placeholder="3-32 letters, digits . _ -"></div>
+          <div><label for="uFull">Full name</label><input id="uFull" autocomplete="off"></div>
+          <div><label for="uRole">Role</label><select id="uRole"></select></div>
+          <div><label for="uPass">Temporary password</label><input id="uPass" autocomplete="off" style="font-family:Consolas,monospace"></div>
+          <button class="secondary" id="uGen">Generate</button>
+          <button class="primary" id="uSend">Send request</button>
+        </div>
+        <p id="uMsg"></p>
+      </div>
+      <div class="card"><h2>Users</h2><p class="muted">As last synced from the PCs. Select an action to send a request to the PC the user lives on.</p><div id="uList"></div></div>
+      <div class="card"><h2>Requests</h2><div id="uReqs"></div></div>
     </section>
 
     <section id="tab-roles" hidden>
@@ -215,11 +235,12 @@
   async function show(t) {
     tab = t; showErr(null);
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
-    ['companies', 'pcs', 'data', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    ['companies', 'pcs', 'data', 'users', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
     try {
       if (t === 'companies') await renderCompanies();
       if (t === 'pcs') await renderPcs();
       if (t === 'data') await renderData();
+      if (t === 'users') await renderUsers();
       if (t === 'roles') await renderRoles();
       if (t === 'conflicts') await renderConflicts();
     } catch (e) { showErr(e); }
@@ -332,6 +353,79 @@
       $('cfgMsg').textContent = 'Published as revision ' + rev + '. PCs pick it up at their next sync.'; $('cfgMsg').className = 'okt';
       await renderRoles();
     } catch (e) { $('cfgMsg').textContent = e.message || String(e); $('cfgMsg').className = 'err'; }
+  };
+
+  // ---------- users (requests to PCs) ----------
+  var pcs = [];
+  function genPassword() { var a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', o = '', v = crypto.getRandomValues(new Uint32Array(14)); for (var i = 0; i < 14; i++) o += a[v[i] % a.length]; return o + '7a'; }
+  async function sendCommand(pc, kind, payload) {
+    var id = await rpc('w360_admin_queue_command', { p_client_id: clientId, p_installation_id: pc, p_kind: kind, p_payload: payload });
+    return id;
+  }
+  async function renderUsers() {
+    if (!clientId) { $('uList').innerHTML = '<p class="muted">Pick a company first.</p>'; $('uReqs').innerHTML = ''; $('uPc').innerHTML = ''; return; }
+    pcs = (await rpc('w360_admin_installations', { p_client_id: clientId })).filter(function (p) { return p.installation_id; });
+    $('uPc').innerHTML = pcs.map(function (p) { return '<option value="' + esc(p.installation_id) + '">' + esc((p.site_name || '') + ' · ' + (p.code || '') + ' ' + (p.machine_name || '')) + '</option>'; }).join('');
+    var roles = ['Operator', 'Supervisor', 'ClientAdmin'].map(function (r) { return '<option value="r:' + r + '">' + r + '</option>'; });
+    var cfg = await rpc('w360_admin_get_configuration', { p_client_id: clientId });
+    if (cfg.length) ((((cfg[0].payload || {}).defaults || {}).security || {}).customRoles || []).forEach(function (r) { roles.push('<option value="c:' + esc(r.id) + '">' + esc(r.name) + ' (custom)</option>'); });
+    $('uRole').innerHTML = roles.join('');
+    if (!$('uPass').value) $('uPass').value = genPassword();
+
+    var users = await rpc('w360_admin_documents', { p_client_id: clientId, p_entity_type: 'user', p_search: null, p_limit: 200, p_offset: 0 });
+    $('uList').innerHTML = table([
+      { h: 'Username', f: function (u) { return esc(u.payload.username); } }, { h: 'Name', f: function (u) { return esc(u.payload.displayName); } },
+      { h: 'Role', f: function (u) { return esc(u.payload.role); } }, { h: 'Active', f: function (u) { return u.payload.isActive ? pill('active', 'on') : pill('inactive', 'off'); } },
+      { h: 'PC', f: function (u) { var p = pcs.find(function (x) { return x.installation_id === u.installation_id; }); return esc(p ? (p.code || p.machine_name || '') : ''); } },
+      { h: 'Actions', f: function (u) { return '<button class="secondary" data-a="reset" data-u="' + esc(u.payload.username) + '" data-pc="' + esc(u.installation_id) + '">Reset password</button> <button class="secondary" data-a="' + (u.payload.isActive ? 'off' : 'on') + '" data-u="' + esc(u.payload.username) + '" data-pc="' + esc(u.installation_id) + '">' + (u.payload.isActive ? 'Deactivate' : 'Activate') + '</button>'; } }
+    ], users, false);
+    await renderRequests();
+  }
+  async function renderRequests() {
+    var rows = await rpc('w360_admin_commands', { p_client_id: clientId });
+    var kinds = { create_user: 'Create user', reset_password: 'Reset password', set_active: 'Activate / deactivate' };
+    $('uReqs').innerHTML = table([
+      { h: 'When', f: function (r) { return when(r.created_at); } }, { h: 'Request', f: function (r) { return esc(kinds[r.kind] || r.kind) + ' · ' + esc(r.payload.username || '') + (r.kind === 'set_active' ? (r.payload.active ? ' (activate)' : ' (deactivate)') : ''); } },
+      { h: 'PC', f: function (r) { var p = pcs.find(function (x) { return x.installation_id === r.installation_id; }); return esc(p ? (p.code || p.machine_name || '') : ''); } },
+      { h: 'Status', f: function (r) { return pill(r.status === 'pending' ? 'waiting for PC' : r.status, r.status === 'done' ? 'on' : r.status === 'failed' ? 'off' : 'stale'); } },
+      { h: 'Result', f: function (r) { return esc(r.detail || ''); } },
+      { h: '', f: function (r) { return r.status === 'pending' ? '<button class="secondary" data-cancel="' + esc(r.id) + '">Cancel</button>' : ''; } }
+    ], rows, false);
+  }
+  $('uGen').onclick = function () { $('uPass').value = genPassword(); };
+  $('uSend').onclick = async function () {
+    var m = $('uMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      var pc = $('uPc').value, role = $('uRole').value, payload = { username: $('uName').value.trim(), displayName: $('uFull').value.trim(), password: $('uPass').value };
+      if (!pc) throw new Error('This company has no registered PC yet.');
+      if (role.indexOf('c:') === 0) payload.customRoleId = role.slice(2); else payload.role = role.slice(2);
+      await sendCommand(pc, 'create_user', payload);
+      m.className = 'okt'; m.textContent = 'Request sent. Give the user the username and the temporary password: ' + payload.password + ' (shown once; they must change it at first sign-in).';
+      $('uName').value = ''; $('uFull').value = ''; $('uPass').value = genPassword();
+      await renderRequests();
+    } catch (e) { m.textContent = e.message || String(e); }
+  };
+  $('uList').onclick = async function (e) {
+    var b = e.target.closest('button[data-a]'); if (!b) return;
+    var m = $('uMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      var a = b.dataset.a, u = b.dataset.u, pc = b.dataset.pc;
+      if (a === 'reset') {
+        var pw = genPassword();
+        if (!confirm('Reset the password of ' + u + '? They will have to choose a new one at their next sign-in.')) return;
+        await sendCommand(pc, 'reset_password', { username: u, password: pw });
+        m.className = 'okt'; m.textContent = 'Reset requested for ' + u + '. Temporary password: ' + pw + ' (shown once).';
+      } else {
+        if (!confirm((a === 'off' ? 'Deactivate ' : 'Activate ') + u + '?')) return;
+        await sendCommand(pc, 'set_active', { username: u, active: a === 'on' });
+        m.className = 'okt'; m.textContent = 'Request sent for ' + u + '.';
+      }
+      await renderRequests();
+    } catch (err) { m.textContent = err.message || String(err); }
+  };
+  $('uReqs').onclick = async function (e) {
+    var b = e.target.closest('button[data-cancel]'); if (!b) return;
+    try { await rpc('w360_admin_cancel_command', { p_id: b.dataset.cancel }); await renderRequests(); } catch (err) { showErr(err); }
   };
 
   // ---------- codes & conflicts ----------

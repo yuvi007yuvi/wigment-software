@@ -77,6 +77,9 @@ public sealed record SyncItemResult(string EntityType, Guid EntityId, int Revisi
 
 public sealed record PulledConfiguration(int Revision, string Json);
 
+/// <summary>A user administration request queued for this PC by the Super Admin.</summary>
+public sealed record CloudCommand(Guid Id, string Kind, JsonNode Payload);
+
 /// <summary>Cloud API used by the sync engine (Supabase in production, a fake in tests).</summary>
 public interface ICloudSyncClient
 {
@@ -85,6 +88,12 @@ public interface ICloudSyncClient
     Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken);
 
     Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken);
+
+    /// <summary>Pending Super Admin requests for this installation.</summary>
+    Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Reports a request as done or failed; the cloud then discards any password it carried.</summary>
+    Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken);
 
     /// <summary>
     /// Registers this installation's ids on its cloud account with a one-time code from the Super Admin.

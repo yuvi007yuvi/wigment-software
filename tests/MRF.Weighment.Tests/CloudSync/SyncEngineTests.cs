@@ -3,7 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MRF.Weighment.Application.Abstractions;
+using System.Text.Json.Nodes;
 using MRF.Weighment.Application.Configuration;
+using MRF.Weighment.Application.Security;
+using MRF.Weighment.Domain.Security;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.CloudSync;
 using MRF.Weighment.Domain.Auditing;
@@ -47,6 +50,19 @@ public class SyncEngineTests
 
         public Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken) =>
             Task.FromResult(Configuration is { } c && c.Revision > knownRevision ? c : null);
+
+        public List<CloudCommand> Commands { get; } = [];
+
+        public List<(Guid Id, bool Ok, string Detail)> Acks { get; } = [];
+
+        public Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CloudCommand>>(Commands.Where(c => !Acks.Any(a => a.Id == c.Id)).ToList());
+
+        public Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken)
+        {
+            Acks.Add((commandId, succeeded, detail));
+            return Task.CompletedTask;
+        }
 
         public Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken)
         {
@@ -300,5 +316,119 @@ public class SyncEngineTests
 
         Assert.Equal(profile.Revision, (await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.GetProfileAsync())).Revision);
         Assert.Equal(1, snapshot.Conflicts);
+    }
+
+    // ---- Super Admin user requests ----
+    private static CloudCommand Command(string kind, JsonObject payload) => new(Guid.NewGuid(), kind, payload);
+
+    private static JsonObject Create(string username, string password = "Temp-pass-4242") =>
+        new() { ["username"] = username, ["displayName"] = "Gate " + username, ["role"] = "Operator", ["password"] = password };
+
+    [Fact]
+    public async Task Super_admin_create_request_makes_a_user_who_must_change_the_temporary_password()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        var command = Command("create_user", Create("gate1"));
+        cloud.Commands.Add(command);
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        var ack = Assert.Single(cloud.Acks);
+        Assert.True(ack.Ok, ack.Detail);
+        var user = await h.RunAsync<UserManagementService, IReadOnlyList<UserSummary>>(u => u.ListAsync());
+        var created = Assert.Single(user, x => x.Username == "gate1");
+        Assert.Equal(UserRole.Operator, created.Role);
+        Assert.True(created.MustChangePassword);
+        Assert.True((await h.SignInAsync("gate1", "Temp-pass-4242")).MustChangePassword);
+
+        // Audited as the cloud sync service with the request id, so it can be traced.
+        Assert.True(await h.RunAsync<WeighmentDbContext, bool>(db => db.AuditEntries.AnyAsync(a => a.Reason == RemoteUserCommandHandler.ReasonFor(command.Id))));
+    }
+
+    [Fact]
+    public async Task A_request_is_applied_once_even_if_its_acknowledgement_did_not_get_through()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(Command("create_user", Create("gate1")));
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+        cloud.Acks.Clear(); // the cloud never recorded the acknowledgement, so it offers the request again
+        await engine.SyncNowAsync();
+
+        var ack = Assert.Single(cloud.Acks);
+        Assert.True(ack.Ok);
+        Assert.Equal("Already applied.", ack.Detail);
+        Assert.Single(await h.RunAsync<UserManagementService, IReadOnlyList<UserSummary>>(u => u.ListAsync()), x => x.Username == "gate1");
+    }
+
+    [Fact]
+    public async Task Requests_that_cannot_be_applied_are_reported_back_with_the_reason()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(Command("create_user", Create(LocalDbHarness.AdminUsername)));      // username taken
+        cloud.Commands.Add(Command("create_user", Create("weak1", "short")));                   // password too weak
+        cloud.Commands.Add(Command("reset_password", new JsonObject { ["username"] = "nobody", ["password"] = "Temp-pass-4242" }));
+        cloud.Commands.Add(Command("set_active", new JsonObject { ["username"] = LocalDbHarness.AdminUsername, ["active"] = false })); // last admin
+        cloud.Commands.Add(Command("create_user", new JsonObject { ["username"] = "boss1", ["role"] = "SuperAdmin", ["password"] = "Temp-pass-4242" }));
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        Assert.Equal(5, cloud.Acks.Count);
+        Assert.All(cloud.Acks, a => Assert.False(a.Ok));
+        Assert.Contains("already exists", cloud.Acks[0].Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("last active Client Admin", cloud.Acks[3].Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(await h.RunAsync<UserManagementService, IReadOnlyList<UserSummary>>(u => u.ListAsync()), x => x.Username is "weak1" or "boss1");
+    }
+
+    [Fact]
+    public async Task Super_admin_can_reset_a_password_and_deactivate_then_reactivate_a_user()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        await h.RunAsync<UserManagementService, UserSummary>(u => u.CreateAsync(new CreateUserCommand("gate1", "Gate", UserRole.Operator, [], "old-password-1")));
+        var cloud = new FakeCloud();
+        await using var engine = Engine(h, cloud);
+
+        cloud.Commands.Add(Command("reset_password", new JsonObject { ["username"] = "gate1", ["password"] = "New-temp-pass-9" }));
+        cloud.Commands.Add(Command("set_active", new JsonObject { ["username"] = "gate1", ["active"] = false }));
+        await engine.SyncNowAsync();
+        Assert.All(cloud.Acks, a => Assert.True(a.Ok, a.Detail));
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => h.SignInAsync("gate1", "New-temp-pass-9")); // inactive
+
+        cloud.Commands.Add(Command("set_active", new JsonObject { ["username"] = "gate1", ["active"] = true }));
+        await engine.SyncNowAsync();
+        Assert.True((await h.SignInAsync("gate1", "New-temp-pass-9")).MustChangePassword);
+        await Assert.ThrowsAsync<AuthenticationFailedException>(() => h.SignInAsync("gate1", "old-password-1"));
+    }
+
+    [Fact]
+    public async Task Create_request_can_use_a_custom_role_defined_on_the_pc()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var roleId = await h.RunAsync<RoleManagementService, Guid>(r => r.SaveCustomAsync(null, "Gate Supervisor", UserRole.Supervisor, [Permission.CreateWeighment, Permission.PrintSlip]));
+        var cloud = new FakeCloud();
+        var payload = Create("gate2");
+        payload.Remove("role");
+        payload["customRoleId"] = roleId.ToString();
+        cloud.Commands.Add(Command("create_user", payload));
+        cloud.Commands.Add(Command("create_user", new JsonObject { ["username"] = "gate3", ["customRoleId"] = Guid.NewGuid().ToString(), ["password"] = "Temp-pass-4242" }));
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        Assert.True(cloud.Acks[0].Ok, cloud.Acks[0].Detail);
+        Assert.False(cloud.Acks[1].Ok); // role not on this PC yet
+        var signedIn = await h.SignInAsync("gate2", "Temp-pass-4242");
+        Assert.Equal("Gate Supervisor", signedIn.RoleName);
     }
 }

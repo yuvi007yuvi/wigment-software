@@ -48,6 +48,15 @@ public sealed class SupabaseSyncClient : ICloudSyncClient, IDisposable
     public Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken) =>
         RpcAsync<JsonNode>("w360_heartbeat", new { p_pending_count = pendingCount, p_app_version = appVersion }, cancellationToken);
 
+    public async Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await RpcAsync<List<CommandRow>>("w360_pull_commands", new { }, cancellationToken).ConfigureAwait(false);
+        return rows.Select(r => new CloudCommand(r.Id, r.Kind, r.Payload)).ToList();
+    }
+
+    public Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken) =>
+        RpcAsync<JsonNode>("w360_ack_command", new { p_id = commandId, p_ok = succeeded, p_detail = detail }, cancellationToken);
+
     public async Task EnrollAsync(Enrollment enrollment, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(enrollment);
@@ -171,6 +180,11 @@ public sealed class SupabaseSyncClient : ICloudSyncClient, IDisposable
         [property: JsonPropertyName("revision")] int Revision,
         [property: JsonPropertyName("status")] string Status,
         [property: JsonPropertyName("detail")] string? Detail);
+
+    private sealed record CommandRow(
+        [property: JsonPropertyName("id")] Guid Id,
+        [property: JsonPropertyName("kind")] string Kind,
+        [property: JsonPropertyName("payload")] JsonNode Payload);
 
     private sealed record ConfigRow(
         [property: JsonPropertyName("revision")] int Revision,

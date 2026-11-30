@@ -87,6 +87,7 @@ A single web page, `web/admin/index.html`, lets a Super Admin see everything onl
 | Companies | All registered companies with sites, PCs, users, weighment totals and last activity. Click one to select it. |
 | PCs | Every installation, with last contact, uploads waiting, and app version. Block a PC by banning its login under Authentication → Users. |
 | Data | Browse and search a selected company's weighments, slips, vehicles, waste types, locations, destinations, users and audit. Click a row for the full record. Download the page as CSV. |
+| Users | Add a user on a chosen PC, reset a password, or activate/deactivate a user. See below. |
 | Roles & settings | See the company's roles. Add a custom role, or edit the configuration JSON, then **Publish to all PCs**. The PCs pull it at their next sync and users get new permissions at their next sign-in. |
 | Registration codes | One-time codes for a new PC of a company, or for a new company. |
 | Sync conflicts | Records two PCs changed at once. Nothing is overwritten. |
@@ -95,3 +96,19 @@ A single web page, `web/admin/index.html`, lets a Super Admin see everything onl
 - Data appears online only after a PC has synced it. A PC that is offline shows its last upload.
 - Users are uploaded for viewing without passwords. Create or reset users on the PC (Users page); the web console cannot set passwords.
 - A configuration published here is refused by a PC that has unsynced local setting changes; the PC records a conflict instead of losing its edit.
+
+### Users from the web console
+
+Run `supabase/migrations/20261130000002_w360_user_commands.sql` once (after `20261130000001_w360_superadmin.sql`). The **Users** tab then lets you:
+
+- **Add a user** on a PC: pick the PC, username, name, role (built-in or a custom role) and a temporary password (use **Generate**).
+- **Reset a password**, or **deactivate / activate** a user, from the user list.
+
+Each action is a *request* that goes to that PC. The PC fetches it at its next sync, applies it, and reports back; the **Requests** table shows *waiting for PC*, *done* or *failed* with the reason (for example, a username that already exists). A waiting request can be cancelled.
+
+How passwords are handled:
+- The temporary password is shown to you once on the page. It sits in the request until the PC confirms it (or you cancel), then the cloud removes it. The list never shows passwords.
+- The PC hashes the password itself, and the user must change it at their first sign-in.
+- Every change is recorded in the PC's audit trail as made by the cloud sync service, with the request id.
+
+Limits: it needs the PC to be online and running a version with this feature (v0.4.0 or later). A custom role can only be given to a user after the PC has received the configuration containing it (publish it from **Roles & settings** first). The PC refuses to deactivate its last active Client Admin.

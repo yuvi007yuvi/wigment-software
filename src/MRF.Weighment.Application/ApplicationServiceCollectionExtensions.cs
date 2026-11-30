@@ -41,6 +41,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<AuthenticationService>();
         services.AddScoped<UserManagementService>();
         services.AddScoped<RoleManagementService>();
+        services.AddScoped<RemoteUserCommandHandler>();
         services.AddScoped<InstallationProvisioningService>();
         return services;
     }
