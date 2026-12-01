@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using System.Text.Json.Nodes;
 using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Errors;
+using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Security;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
@@ -48,6 +49,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
 {
     public const int BatchSize = 200;
     public const int MaxBatchesPerRun = 10;
+    public const int MaxCommandRounds = 5;
     internal static readonly TimeSpan MaxItemBackoff = TimeSpan.FromHours(1);
 
     private readonly IServiceScopeFactory _scopes;
@@ -547,40 +549,72 @@ public sealed partial class SyncEngine : IAsyncDisposable
     }
 
     /// <summary>
-    /// Applies user requests queued by the Super Admin (create user, reset password, activate or
-    /// deactivate) and reports each one back. A request whose id is already in the audit trail was
-    /// applied before the acknowledgement got through, so it is acknowledged without applying it twice.
+    /// Applies requests queued by the Super Admin and reports each one back in a batch: user requests
+    /// (create user, reset password, activate or deactivate) and master data (vehicles, waste types,
+    /// vehicle types, sources, destinations). A user request whose id is already in the audit trail was
+    /// applied before its acknowledgement got through, so it is acknowledged without being applied twice;
+    /// master records are skipped when they already exist. A few rounds per run keep a large upload moving.
     /// </summary>
     private static async Task ProcessCommandsAsync(IServiceProvider services, WeighmentDbContext db, ICloudSyncClient client, LocalInstallationRecord identity, CancellationToken ct)
     {
-        var commands = await client.PullCommandsAsync(ct).ConfigureAwait(false);
-        foreach (var command in commands)
+        for (var round = 0; round < MaxCommandRounds; round++)
         {
-            var reason = RemoteUserCommandHandler.ReasonFor(command.Id);
-            bool succeeded;
-            string detail;
-            if (await db.AuditEntries.AnyAsync(a => a.Reason == reason, ct).ConfigureAwait(false))
+            var commands = await client.PullCommandsAsync(ct).ConfigureAwait(false);
+            if (commands.Count == 0)
             {
-                succeeded = true;
-                detail = "Already applied.";
+                return;
             }
-            else
+
+            var acks = new List<CommandAck>(commands.Count);
+            foreach (var command in commands)
             {
+                bool succeeded;
+                string detail;
                 try
                 {
-                    detail = await services.GetRequiredService<RemoteUserCommandHandler>()
-                        .ApplyAsync(identity.ClientId, identity.SiteId, ParseCommand(command), ct).ConfigureAwait(false);
-                    succeeded = true;
+                    (succeeded, detail) = await ApplyOneAsync(services, db, identity, command, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is DomainException or ConcurrencyException or InvalidOperationException)
                 {
                     succeeded = false;
                     detail = ex.Message;
                 }
+
+                acks.Add(new CommandAck(command.Id, succeeded, detail));
             }
 
-            await client.AckCommandAsync(command.Id, succeeded, detail, ct).ConfigureAwait(false);
+            await client.AckCommandsAsync(acks, ct).ConfigureAwait(false);
         }
+    }
+
+    private static async Task<(bool Succeeded, string Detail)> ApplyOneAsync(IServiceProvider services, WeighmentDbContext db, LocalInstallationRecord identity, CloudCommand command, CancellationToken ct)
+    {
+        if (command.Kind == "create_master")
+        {
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in command.Payload.AsObject())
+            {
+                if (key != "entity" && value is JsonValue v)
+                {
+                    fields[key] = v.ToString();
+                }
+            }
+
+            var entity = command.Payload["entity"]?.ToString() ?? string.Empty;
+            var result = await services.GetRequiredService<RemoteMasterCommandHandler>()
+                .ApplyAsync(identity.ClientId, identity.SiteId, identity.InstallationId, new RemoteMasterCommand(entity, fields), ct).ConfigureAwait(false);
+            return (true, result);
+        }
+
+        var reason = RemoteUserCommandHandler.ReasonFor(command.Id);
+        if (await db.AuditEntries.AnyAsync(a => a.Reason == reason, ct).ConfigureAwait(false))
+        {
+            return (true, "Already applied.");
+        }
+
+        var detail = await services.GetRequiredService<RemoteUserCommandHandler>()
+            .ApplyAsync(identity.ClientId, identity.SiteId, ParseCommand(command), ct).ConfigureAwait(false);
+        return (true, detail);
     }
 
     private static RemoteUserCommand ParseCommand(CloudCommand command)

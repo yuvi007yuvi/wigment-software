@@ -80,6 +80,9 @@ public sealed record PulledConfiguration(int Revision, string Json);
 /// <summary>A user administration request queued for this PC by the Super Admin.</summary>
 public sealed record CloudCommand(Guid Id, string Kind, JsonNode Payload);
 
+/// <summary>The outcome of one request, sent back to the cloud.</summary>
+public sealed record CommandAck(Guid Id, bool Succeeded, string Detail);
+
 /// <summary>Cloud API used by the sync engine (Supabase in production, a fake in tests).</summary>
 public interface ICloudSyncClient
 {
@@ -92,8 +95,8 @@ public interface ICloudSyncClient
     /// <summary>Pending Super Admin requests for this installation.</summary>
     Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken);
 
-    /// <summary>Reports a request as done or failed; the cloud then discards any password it carried.</summary>
-    Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken);
+    /// <summary>Reports requests as done or failed in one call; the cloud then discards any password they carried.</summary>
+    Task AckCommandsAsync(IReadOnlyList<CommandAck> results, CancellationToken cancellationToken);
 
     /// <summary>
     /// Registers this installation's ids on its cloud account with a one-time code from the Super Admin.

@@ -54,8 +54,8 @@ public sealed class SupabaseSyncClient : ICloudSyncClient, IDisposable
         return rows.Select(r => new CloudCommand(r.Id, r.Kind, r.Payload)).ToList();
     }
 
-    public Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken) =>
-        RpcAsync<JsonNode>("w360_ack_command", new { p_id = commandId, p_ok = succeeded, p_detail = detail }, cancellationToken);
+    public Task AckCommandsAsync(IReadOnlyList<CommandAck> results, CancellationToken cancellationToken) =>
+        RpcAsync<JsonNode>("w360_ack_commands", new { p_results = results.Select(r => new { id = r.Id, ok = r.Succeeded, detail = r.Detail }).ToList() }, cancellationToken);
 
     public async Task EnrollAsync(Enrollment enrollment, CancellationToken cancellationToken)
     {

@@ -81,6 +81,7 @@
       <button data-tab="pcs">PCs</button>
       <button data-tab="data">Data</button>
       <button data-tab="users">Users</button>
+      <button data-tab="masters">Masters</button>
       <button data-tab="roles">Roles &amp; settings</button>
       <button data-tab="codes">Registration codes</button>
       <button data-tab="conflicts">Sync conflicts</button>
@@ -127,6 +128,40 @@
       <div class="card"><h2>Requests</h2><div id="uReqs"></div></div>
     </section>
 
+    <section id="tab-masters" hidden>
+      <div class="card">
+        <h2>Send vehicles, waste types and locations to a project</h2>
+        <p class="muted">Pick the company (the project) at the top, then who receives the records. Each PC adds them at its next sync, with the same rules as the app: records that already exist are skipped.</p>
+        <div class="row">
+          <div><label for="mTarget">Send to</label><select id="mTarget"></select></div>
+          <div><label for="mEntity">Record type</label>
+            <select id="mEntity">
+              <option value="vehicle">Vehicle</option><option value="material">Waste type</option><option value="vehicle_type">Vehicle type</option>
+              <option value="source">Location / source</option><option value="destination">Destination</option>
+            </select></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Add one record</h2>
+        <div class="row" id="mFields"></div>
+        <p class="row"><button class="primary" id="mAdd">Send this record</button></p>
+      </div>
+      <div class="card">
+        <h2>Upload a sheet (Excel or CSV)</h2>
+        <p class="muted" id="mHelp"></p>
+        <p class="row"><input type="file" id="mFile" accept=".xlsx,.csv,.txt"><button class="secondary" id="mTemplate">Download blank template</button></p>
+        <p id="mPreview" class="muted"></p>
+        <p class="row"><button class="primary" id="mSend" disabled>Send sheet</button></p>
+      </div>
+      <div class="card">
+        <h2>Progress</h2>
+        <p class="row"><button class="secondary" id="mRefresh">Refresh</button><button class="secondary" id="mCancel">Cancel waiting records</button></p>
+        <p id="mMsg"></p>
+        <div id="mProgress"></div>
+        <div id="mFailed"></div>
+      </div>
+    </section>
+
     <section id="tab-roles" hidden>
       <div class="card">
         <h2>Roles of the selected company</h2>
@@ -170,6 +205,7 @@
 <dialog id="dlg"><pre id="dlgBody"></pre><p><button class="secondary" id="dlgClose">Close</button></p></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -237,12 +273,14 @@
   async function show(t) {
     tab = t; showErr(null);
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
-    ['companies', 'pcs', 'data', 'users', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    ['companies', 'pcs', 'data', 'users', 'masters', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    if (t !== 'masters' && mTimer) { clearInterval(mTimer); mTimer = null; }
     try {
       if (t === 'companies') await renderCompanies();
       if (t === 'pcs') await renderPcs();
       if (t === 'data') await renderData();
       if (t === 'users') await renderUsers();
+      if (t === 'masters') await renderMasters();
       if (t === 'roles') await renderRoles();
       if (t === 'conflicts') await renderConflicts();
     } catch (e) { showErr(e); }
@@ -431,6 +469,141 @@
   $('uReqs').onclick = async function (e) {
     var b = e.target.closest('button[data-cancel]'); if (!b) return;
     try { await rpc('w360_admin_cancel_command', { p_id: b.dataset.cancel }); await renderRequests(); } catch (err) { showErr(err); }
+  };
+
+  // ---------- masters (project-wise data sent to PCs) ----------
+  var mTimer = null, mPcs = [], mRows = [];
+  var ENT = {
+    vehicle: { label: 'Vehicle', req: 'number', fields: [['number', 'Vehicle no.'], ['type', 'Vehicle type'], ['driver', 'Driver'], ['mobile', 'Mobile'], ['owner', 'Owner'], ['tareKg', 'Tare (kg)']],
+      alias: { number: ['vehicleno', 'vehiclenumber', 'number', 'vehicle', 'regno', 'registration', 'registrationno'], type: ['vehicletype', 'type'], driver: ['driver', 'drivername'], mobile: ['mobile', 'drivermobile', 'phone', 'mobileno'], owner: ['owner', 'ownername'], tareKg: ['tare', 'tarekg', 'tareweight', 'storedtare'] },
+      sample: [['Vehicle No', 'Vehicle Type', 'Driver', 'Mobile', 'Owner', 'Tare (kg)'], ['UP85AB1234', 'Tipper', 'Ramesh', '9000011111', 'ABC Transport', '9870']] },
+    material: { label: 'Waste type', req: 'name', fields: [['name', 'Waste type'], ['code', 'Code (optional)'], ['category', 'Category (optional)']],
+      alias: { name: ['wastetype', 'waste', 'name', 'material', 'materialname', 'wastename'], code: ['code', 'wastecode', 'materialcode'], category: ['category', 'group'] },
+      sample: [['Code', 'Waste Type', 'Category'], ['WET', 'Wet waste', 'Organic']] },
+    vehicle_type: { label: 'Vehicle type', req: 'name', fields: [['name', 'Vehicle type'], ['code', 'Code (optional)'], ['defaultTareKg', 'Default tare kg']],
+      alias: { name: ['vehicletype', 'type', 'name', 'typename'], code: ['code', 'typecode'], defaultTareKg: ['defaulttare', 'defaulttarekg', 'tare', 'tarekg'] },
+      sample: [['Code', 'Vehicle Type', 'Default Tare (kg)'], ['TIPPER', 'Tipper', '6500']] },
+    source: { label: 'Location / source', req: 'name', fields: [['name', 'Name'], ['code', 'Code (optional)'], ['location', 'Location (optional)']],
+      alias: { name: ['name', 'source', 'sourcename', 'location', 'ward', 'area'], code: ['code', 'sourcecode', 'locationcode'], location: ['location', 'address', 'zone'] },
+      sample: [['Code', 'Name', 'Location'], ['W12', 'Ward 12', 'North zone']] },
+    destination: { label: 'Destination', req: 'name', fields: [['name', 'Name'], ['code', 'Code (optional)'], ['location', 'Location (optional)'], ['isDefault', 'Default? (yes)']],
+      alias: { name: ['name', 'destination', 'destinationname', 'plant', 'line'], code: ['code', 'destinationcode'], location: ['location', 'address'], isDefault: ['default', 'isdefault', 'primary'] },
+      sample: [['Code', 'Name', 'Location', 'Default'], ['MRF1', 'MRF line 1', 'Mathura', 'Yes']] }
+  };
+  function normKey(h) { return String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function parseCsv(text) {
+    var first = text.split(/\r?\n/)[0] || '', d = (first.split('\t').length > first.split(',').length) ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === d) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; rows.push(row); row = []; }
+      else cell += c;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function recordsFrom(entity, table) {
+    var def = ENT[entity], hi = table.findIndex(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+    if (hi < 0) throw new Error('The file is empty.');
+    var heads = table[hi].map(normKey), idx = {};
+    def.fields.forEach(function (f) { var key = f[0], found = -1; (def.alias[key] || []).some(function (a) { var j = heads.indexOf(a); if (j >= 0) { found = j; return true; } return false; }); idx[key] = found; });
+    if (idx[def.req] < 0) throw new Error('The sheet needs a column for the ' + (entity === 'vehicle' ? 'vehicle number' : 'name') + '. Expected headings like: ' + def.sample[0].join(', ') + '. Found: ' + table[hi].filter(String).join(', '));
+    if (idx.location >= 0 && idx.location === idx.name) idx.location = -1;
+    var out = [];
+    table.slice(hi + 1).forEach(function (r) {
+      var rec = { entity: entity }, any = false;
+      def.fields.forEach(function (f) { var v = idx[f[0]] >= 0 ? String(r[idx[f[0]]] == null ? '' : r[idx[f[0]]]).trim() : ''; if (v) { rec[f[0]] = v; if (f[0] === def.req) any = true; } });
+      if (any) out.push(rec);
+    });
+    return out;
+  }
+  function targetPcs() { var v = $('mTarget').value; return v === 'all' ? mPcs.map(function (p) { return p.installation_id; }) : [v]; }
+  function drawFields() {
+    var def = ENT[$('mEntity').value];
+    $('mFields').innerHTML = def.fields.map(function (f) { return '<div><label>' + esc(f[1]) + '</label><input data-f="' + f[0] + '" autocomplete="off"></div>'; }).join('');
+    $('mHelp').textContent = 'Columns: ' + def.sample[0].join(', ') + '. Headings can be in any order; other columns are ignored. Missing codes are made from the names.';
+    mRows = []; $('mPreview').textContent = ''; $('mSend').disabled = true; $('mFile').value = '';
+  }
+  async function renderMasters() {
+    if (!clientId) { $('tab-masters').querySelectorAll('.card').forEach(function (c, i) { if (i > 0) c.hidden = true; }); $('mTarget').innerHTML = ''; showErr(new Error(clients.length ? 'Pick a company (project) in the box at the top first.' : 'No company has connected yet. Connect a PC first.')); return; }
+    $('tab-masters').querySelectorAll('.card').forEach(function (c) { c.hidden = false; });
+    mPcs = (await rpc('w360_admin_installations', { p_client_id: clientId })).filter(function (p) { return p.installation_id; });
+    $('mTarget').innerHTML = '<option value="all">All PCs of this company (' + mPcs.length + ')</option>' + mPcs.map(function (p) { return '<option value="' + esc(p.installation_id) + '">' + esc((p.site_name || '') + ' · ' + (p.code || '') + ' ' + (p.machine_name || '')) + '</option>'; }).join('');
+    drawFields();
+    await renderMasterProgress();
+    if (!mTimer) mTimer = setInterval(function () { if (tab === 'masters') renderMasterProgress().catch(function () {}); }, 8000);
+  }
+  async function renderMasterProgress() {
+    if (!clientId) return;
+    var prog = await rpc('w360_admin_master_progress', { p_client_id: clientId }), by = {};
+    prog.forEach(function (r) { (by[r.installation_id] = by[r.installation_id] || {})[r.status] = Number(r.total); });
+    var ids = Object.keys(by);
+    $('mProgress').innerHTML = ids.length ? table([
+      { h: 'PC', f: function (id) { var p = mPcs.find(function (x) { return x.installation_id === id; }); return esc(p ? ((p.site_name || '') + ' · ' + (p.code || p.machine_name || '')) : id); } },
+      { h: 'Waiting', f: function (id) { return by[id].pending || 0; } }, { h: 'Done', f: function (id) { return pill(by[id].done || 0, 'on'); } },
+      { h: 'Failed', f: function (id) { return (by[id].failed || 0) ? pill(by[id].failed, 'off') : 0; } }, { h: 'Cancelled', f: function (id) { return by[id].cancelled || 0; } }
+    ], ids, false) : '<p class="muted">Nothing sent yet.</p>';
+    var fails = await rpc('w360_admin_master_failures', { p_client_id: clientId });
+    $('mFailed').innerHTML = fails.length ? '<h2 style="margin-top:14px">Records a PC could not add</h2>' + table([
+      { h: 'Type', f: function (r) { return esc((ENT[r.entity] || {}).label || r.entity); } }, { h: 'Record', f: function (r) { return esc(r.label || ''); } },
+      { h: 'PC', f: function (r) { var p = mPcs.find(function (x) { return x.installation_id === r.installation_id; }); return esc(p ? (p.code || p.machine_name || '') : ''); } },
+      { h: 'Reason', f: function (r) { return esc(r.detail || ''); } }
+    ], fails, false) : '';
+  }
+  async function sendRecords(items) {
+    var pcsSel = targetPcs(), sent = 0;
+    if (!pcsSel.length) throw new Error('This company has no registered PC yet.');
+    for (var i = 0; i < items.length; i += 200) sent += await rpc('w360_admin_queue_masters', { p_client_id: clientId, p_installation_ids: pcsSel, p_items: items.slice(i, i + 200) });
+    return sent;
+  }
+  $('mEntity').onchange = drawFields;
+  $('mAdd').onclick = async function () {
+    var m = $('mMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      var rec = { entity: $('mEntity').value };
+      $('mFields').querySelectorAll('input').forEach(function (i) { if (i.value.trim()) rec[i.dataset.f] = i.value.trim(); });
+      if (!rec[ENT[rec.entity].req]) throw new Error('Fill in ' + (rec.entity === 'vehicle' ? 'the vehicle number' : 'the name') + '.');
+      var n = await sendRecords([rec]);
+      m.className = 'okt'; m.textContent = 'Sent to ' + n + ' PC(s). They add it at their next sync.';
+      $('mFields').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+      await renderMasterProgress();
+    } catch (e) { m.textContent = e.message || String(e); }
+  };
+  $('mFile').onchange = async function () {
+    var f = this.files[0], m = $('mMsg'); m.className = 'err'; m.textContent = ''; mRows = []; $('mSend').disabled = true; $('mPreview').textContent = '';
+    if (!f) return;
+    try {
+      var table;
+      if (/\.xlsx?$/i.test(f.name)) { var wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); table = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }); }
+      else table = parseCsv((await f.text()).replace(/^\ufeff/, ''));
+      mRows = recordsFrom($('mEntity').value, table);
+      if (!mRows.length) throw new Error('No records found in the file.');
+      $('mPreview').textContent = mRows.length + ' ' + ENT[$('mEntity').value].label.toLowerCase() + ' record(s) found. They will go to ' + targetPcs().length + ' PC(s) = ' + (mRows.length * targetPcs().length) + ' requests.';
+      $('mSend').disabled = false;
+    } catch (e) { m.textContent = e.message || String(e); }
+  };
+  $('mSend').onclick = async function () {
+    var m = $('mMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      if (!confirm('Send ' + mRows.length + ' record(s) to ' + targetPcs().length + ' PC(s) of ' + clientName(clientId) + '?')) return;
+      $('mSend').disabled = true;
+      var n = await sendRecords(mRows);
+      m.className = 'okt'; m.textContent = n + ' requests queued. Watch the Progress table: each PC adds them at its next syncs.';
+      mRows = []; $('mFile').value = ''; $('mPreview').textContent = '';
+      await renderMasterProgress();
+    } catch (e) { m.textContent = e.message || String(e); $('mSend').disabled = false; }
+  };
+  $('mTemplate').onclick = function () {
+    function q(v) { v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var out = ENT[$('mEntity').value].sample.map(function (r) { return r.map(q).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out], { type: 'text/csv' })); a.download = $('mEntity').value + '-template.csv'; a.click();
+  };
+  $('mRefresh').onclick = function () { renderMasterProgress().catch(showErr); };
+  $('mCancel').onclick = async function () {
+    try { if (!confirm('Cancel all master records still waiting for this company?')) return; var n = await rpc('w360_admin_cancel_masters', { p_client_id: clientId }); $('mMsg').className = 'okt'; $('mMsg').textContent = n + ' waiting record(s) cancelled.'; await renderMasterProgress(); } catch (e) { showErr(e); }
   };
 
   // ---------- codes & conflicts ----------

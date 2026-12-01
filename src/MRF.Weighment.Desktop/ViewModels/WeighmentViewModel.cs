@@ -142,7 +142,12 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
     // Vehicle info / weight summary cards
     [ObservableProperty] private string _infoNumber = "-";
-    [ObservableProperty] private string _infoType = "-";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoTypeText))]
+    private string _infoType = "-";
+
+    /// <summary>The read-only vehicle type box: the type of the chosen vehicle, or a hint until one is chosen.</summary>
+    public string AutoTypeText => SelectedVehicle is null || InfoType == "-" ? Localizer.Instance["AutoFilledFromVehicle"] : InfoType;
     [ObservableProperty] private string _infoDriver = "-";
     [ObservableProperty] private string _infoTare = "-";
     [ObservableProperty] private string _summaryGross = "0";

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MRF.Weighment.Application.Abstractions;
 using System.Text.Json.Nodes;
 using MRF.Weighment.Application.Configuration;
+using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Security;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.ClientConfiguration;
@@ -55,12 +56,15 @@ public class SyncEngineTests
 
         public List<(Guid Id, bool Ok, string Detail)> Acks { get; } = [];
 
+        public int AckCalls { get; private set; }
+
         public Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CloudCommand>>(Commands.Where(c => !Acks.Any(a => a.Id == c.Id)).ToList());
 
-        public Task AckCommandAsync(Guid commandId, bool succeeded, string detail, CancellationToken cancellationToken)
+        public Task AckCommandsAsync(IReadOnlyList<CommandAck> results, CancellationToken cancellationToken)
         {
-            Acks.Add((commandId, succeeded, detail));
+            AckCalls++;
+            Acks.AddRange(results.Select(r => (r.Id, r.Succeeded, r.Detail)));
             return Task.CompletedTask;
         }
 
@@ -482,5 +486,98 @@ public class SyncEngineTests
         await using var rejected = new SyncEngine(h.Services.GetRequiredService<IServiceScopeFactory>(), store2, _ => badCode, TimeProvider.System, NullLogger<SyncEngine>.Instance, "test", new FakeProvisioner(Settings));
         Assert.Contains("invalid, used or expired", await rejected.ActivateAsync(Activation with { RegistrationCode = "WRONG" }, identity.ClientId, identity.SiteId, identity.InstallationId), StringComparison.Ordinal);
         Assert.Null(store2.Value);
+    }
+
+    // ---- Super Admin master data ----
+    private static CloudCommand Master(string entity, params (string Key, string Value)[] fields)
+    {
+        var payload = new JsonObject { ["entity"] = entity };
+        foreach (var (key, value) in fields)
+        {
+            payload[key] = value;
+        }
+
+        return new CloudCommand(Guid.NewGuid(), "create_master", payload);
+    }
+
+    [Fact]
+    public async Task Super_admin_master_records_are_added_with_the_apps_own_rules_and_queued_for_upload()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        cloud.Commands.AddRange(
+        [
+            Master("vehicle", ("number", "up 85 ab 1234"), ("type", "Tipper"), ("driver", "Ramesh"), ("tareKg", "9870")),
+            Master("material", ("name", "Wet waste"), ("category", "Organic")),
+            Master("vehicle_type", ("name", "Compactor"), ("defaultTareKg", "7000")),
+            Master("source", ("name", "Ward 12"), ("location", "North")),
+            Master("destination", ("code", "MRF1"), ("name", "MRF line 1"), ("isDefault", "yes")),
+        ]);
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        Assert.Equal(5, cloud.Acks.Count);
+        Assert.All(cloud.Acks, a => Assert.True(a.Ok, a.Detail));
+        var vehicles = await h.RunAsync<FleetService, IReadOnlyList<VehicleSummary>>(f => f.ListVehiclesAsync(false));
+        var vehicle = Assert.Single(vehicles);
+        Assert.Equal(("UP85AB1234", "Tipper", 9870m), (vehicle.Number, vehicle.VehicleTypeName, vehicle.StoredTareKg));
+        Assert.Contains(await h.RunAsync<FleetService, IReadOnlyList<VehicleTypeSummary>>(f => f.ListVehicleTypesAsync(false)), t => t.Name == "Compactor" && t.DefaultTareKg == 7000m);
+        Assert.Contains(await h.RunAsync<MasterDataService, IReadOnlyList<MaterialSummary>>(m => m.ListMaterialsAsync()), m => m.Name == "Wet waste" && m.Category == "Organic");
+        Assert.Contains(await h.RunAsync<FleetService, IReadOnlyList<SourceSummary>>(f => f.ListSourcesAsync(false)), x => x.Name == "Ward 12");
+        Assert.Contains(await h.RunAsync<FleetService, IReadOnlyList<DestinationSummary>>(f => f.ListDestinationsAsync(false)), d => d.Code == "MRF1" && d.IsDefault);
+
+        // They are audited as the cloud sync service and queued to upload like any other change.
+        Assert.True(await OutboxCountAsync(h) > 0);
+        Assert.True(await h.RunAsync<WeighmentDbContext, bool>(db => db.AuditEntries.AnyAsync(a => a.UserId == MRF.Weighment.Domain.Security.WellKnownUsers.CloudSync && a.Action == AuditAction.MasterCreated)));
+    }
+
+    [Fact]
+    public async Task Sending_the_same_record_again_is_harmless_and_bad_records_are_reported()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(Master("vehicle", ("number", "UP85AB1234"), ("type", "Tipper")));
+        await using var engine = Engine(h, cloud);
+        await engine.SyncNowAsync();
+
+        cloud.Commands.Add(Master("vehicle", ("number", "UP-85-AB-1234"), ("type", "Tipper")));          // same vehicle, other formatting
+        cloud.Commands.Add(Master("vehicle", ("number", "UP85CD0001"), ("tareKg", "abc")));                // bad weight
+        cloud.Commands.Add(Master("vehicle", ("number", "!!"), ("type", "Tipper")));                       // bad number
+        cloud.Commands.Add(Master("tractor", ("name", "x")));                                              // unknown record type
+        await engine.SyncNowAsync();
+
+        Assert.Equal(5, cloud.Acks.Count);
+        Assert.True(cloud.Acks[0].Ok);
+        Assert.True(cloud.Acks[1].Ok);
+        Assert.Equal("Already on this PC.", cloud.Acks[1].Detail);
+        Assert.False(cloud.Acks[2].Ok);
+        Assert.Contains("weight", cloud.Acks[2].Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.False(cloud.Acks[3].Ok);
+        Assert.False(cloud.Acks[4].Ok);
+        Assert.Contains("Unknown record type", cloud.Acks[4].Detail, StringComparison.Ordinal);
+        Assert.Single(await h.RunAsync<FleetService, IReadOnlyList<VehicleSummary>>(f => f.ListVehiclesAsync(false)));
+    }
+
+    [Fact]
+    public async Task A_large_sheet_is_applied_in_batches_with_one_acknowledgement_call_per_round()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud();
+        for (var i = 0; i < 120; i++)
+        {
+            cloud.Commands.Add(Master("vehicle", ("number", $"UP85AB{i:0000}"), ("type", "Tipper")));
+        }
+
+        await using var engine = Engine(h, cloud);
+        await engine.SyncNowAsync();
+
+        Assert.Equal(120, cloud.Acks.Count);
+        Assert.All(cloud.Acks, a => Assert.True(a.Ok, a.Detail));
+        Assert.Equal(120, (await h.RunAsync<FleetService, IReadOnlyList<VehicleSummary>>(f => f.ListVehiclesAsync(false))).Count);
+        Assert.Equal(1, cloud.AckCalls);
     }
 }

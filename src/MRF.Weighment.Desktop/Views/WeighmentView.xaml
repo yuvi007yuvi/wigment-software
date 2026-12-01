@@ -79,13 +79,13 @@
                           IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleSearch}" />
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleLabel}" />
                 <ComboBox AutomationProperties.Name="Vehicle (two-step)" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
                           IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleType}" />
-                <TextBox AutomationProperties.Name="Vehicle type (auto)" Text="{Binding InfoType, Mode=OneWay}" IsReadOnly="True" Foreground="{StaticResource Slate500}" Background="{StaticResource Slate50}" />
+                <TextBox AutomationProperties.Name="Vehicle type (auto)" Text="{Binding AutoTypeText, Mode=OneWay}" IsReadOnly="True" Foreground="{StaticResource Slate500}" Background="{StaticResource Slate50}" />
               </StackPanel>
 
               <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Visibility="{Binding IsStandardTwo, Converter={StaticResource BoolToVisibility}}">

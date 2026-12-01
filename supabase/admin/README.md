@@ -88,6 +88,7 @@ A single web page, `web/admin/index.html`, lets a Super Admin see everything onl
 | PCs | Every installation, with last contact, uploads waiting, and app version. Block a PC by banning its login under Authentication → Users. |
 | Data | Browse and search a selected company's weighments, slips, vehicles, waste types, locations, destinations, users and audit. Click a row for the full record. Download the page as CSV. |
 | Users | Add a user on a chosen PC, reset a password, or activate/deactivate a user. See below. |
+| Masters | Send vehicles, waste types, vehicle types, locations and destinations to a project's PCs, one by one or from an Excel/CSV sheet. See below. |
 | Roles & settings | See the company's roles. Add a custom role, or edit the configuration JSON, then **Publish to all PCs**. The PCs pull it at their next sync and users get new permissions at their next sign-in. |
 | Registration codes | One-time codes for a new PC of a company, or for a new company. |
 | Sync conflicts | Records two PCs changed at once. Nothing is overwritten. |
@@ -112,3 +113,16 @@ How passwords are handled:
 - Every change is recorded in the PC's audit trail as made by the cloud sync service, with the request id.
 
 Limits: it needs the PC to be online and running a version with this feature (v0.4.0 or later). A custom role can only be given to a user after the PC has received the configuration containing it (publish it from **Roles & settings** first). The PC refuses to deactivate its last active Client Admin.
+
+### Project master data from the web console
+
+Run `supabase/migrations/20261201000001_w360_master_commands.sql` once (or run `supabase/setup-all.sql`, which contains everything). The **Masters** tab then lets you:
+
+1. Pick the company (the project) at the top.
+2. Choose who receives the records: **all PCs of the company**, or one PC.
+3. Add one record, or upload an **Excel (.xlsx) or CSV** sheet. Use **Download blank template** for the headings of each record type; headings can be in any order. Records are checked in the browser first, and the page shows how many requests it will queue (records × PCs).
+4. Watch **Progress**: per PC, how many records are waiting, done, failed or cancelled, and the reason for each failure.
+
+The PC applies each record at its next sync with the same rules as the app's **Project Data** import: existing records (same vehicle number or code) are skipped, missing codes are generated, missing vehicle types are created, and changes are audited. It handles up to a few hundred records per sync run. **Cancel waiting records** stops a wrong upload that has not been applied yet.
+
+Limits: the PC must be online and on a version with this feature (v0.4.0 or later). Records are added only: this does not edit or deactivate existing ones.

@@ -4,6 +4,7 @@
   <Border Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left" Width="560">
     <StackPanel>
       <TextBlock Style="{StaticResource CardTitle}" Text="Weighing settings (this site)" />
+      <Button Content="Use the WSMS look (two-step screen, Customer Name)" Command="{Binding UseWsmsLookCommand}" HorizontalAlignment="Left" Margin="0,0,0,6" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="WEIGHING METHOD" />
       <ComboBox AutomationProperties.Name="Weighing method" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="WEIGHMENT SCREEN" />

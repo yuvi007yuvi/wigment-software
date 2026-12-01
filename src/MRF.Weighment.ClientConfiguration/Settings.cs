@@ -117,7 +117,19 @@ public sealed record ClientConfigurationProfile
 
     public ImmutableDictionary<Guid, SiteOverride> SiteOverrides { get; init; } = ImmutableDictionary<Guid, SiteOverride>.Empty;
 
-    public static ClientConfigurationProfile CreateDefault(Guid clientId) => new() { ClientId = clientId };
+    /// <summary>
+    /// The starting configuration of a new client: the WSMS look (two-step screen with Pending Tare
+    /// Vehicles, "Customer Name" / "Customer Master"). Configurations saved earlier keep what they
+    /// have; the WSMS look can also be chosen on the Settings page.
+    /// </summary>
+    public static ClientConfigurationProfile CreateDefault(Guid clientId) => new()
+    {
+        ClientId = clientId,
+        Defaults = new ConfigurationSections
+        {
+            Weighment = new WeighmentRules { ScreenLayout = WeighmentScreenLayout.Simple, SourceLabel = "Customer Name", SourceMenuLabel = "Customer Master" },
+        },
+    };
 
     public ClientConfigurationProfile WithDefaults(ConfigurationSections defaults)
     {

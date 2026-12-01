@@ -36,7 +36,7 @@ public class ScreenLayoutTests
     [Fact]
     public void Configuration_saved_before_layouts_existed_still_loads_with_the_standard_screen()
     {
-        var json = ConfigurationJson.Serialize(ClientConfigurationProfile.CreateDefault(ClientId))
+        var json = ConfigurationJson.Serialize(new ClientConfigurationProfile { ClientId = ClientId })
             .Replace("\"screenLayout\":\"Standard\",", string.Empty, StringComparison.Ordinal)
             .Replace("\"ScreenLayout\":\"Standard\",", string.Empty, StringComparison.Ordinal);
 
@@ -44,6 +44,15 @@ public class ScreenLayoutTests
 
         Assert.Equal(WeighmentScreenLayout.Standard, rules.ScreenLayout);
         Assert.Null(rules.SourceLabel);
+    }
+
+    [Fact]
+    public void A_new_client_starts_with_the_wsms_look_and_names()
+    {
+        var rules = ClientConfigurationProfile.CreateDefault(ClientId).Defaults.Weighment;
+
+        Assert.Equal((WeighmentScreenLayout.Simple, "Customer Name", "Customer Master"), (rules.ScreenLayout, rules.SourceLabel, rules.SourceMenuLabel));
+        rules.EnsureValid();
     }
 
     [Fact]

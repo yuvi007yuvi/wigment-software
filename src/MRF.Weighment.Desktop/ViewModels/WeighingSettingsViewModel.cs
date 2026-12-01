@@ -68,6 +68,17 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         RequireStable = rules.RequireStableAutomaticReading;
     }
 
+    /// <summary>Fills the form with the WSMS look and names (two-step screen, "Customer Name", "Customer Master"). Press Save to apply.</summary>
+    [RelayCommand]
+    private void UseWsmsLook()
+    {
+        Layout = Layouts.First(l => l.Layout == WeighmentScreenLayout.Simple);
+        Method = Methods.First(m => m.Method == WeighmentMethod.TwoPass);
+        SourceLabel = "Customer Name";
+        SourceMenuLabel = "Customer Master";
+        LastResult = "WSMS look selected. Press Save settings to apply it.";
+    }
+
     [RelayCommand]
     private async Task SaveAsync()
     {

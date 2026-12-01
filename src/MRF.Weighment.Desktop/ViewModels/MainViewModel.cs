@@ -269,11 +269,6 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Weighment", "", Weighment));
         }
 
-        if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
-        {
-            NavItems.Add(new NavItem("SlipHistory", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
-        }
-
         if (p.Contains(Permission.ManageMasters))
         {
             NavItems.Add(new NavItem("Vehicles", "", Fleet.Vehicles, Fleet.Vehicles.LoadAsync));
@@ -281,6 +276,15 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Materials", "", Masters, Masters.LoadAsync));
             NavItems.Add(new NavItem("Sources", "", Fleet.Sources, Fleet.Sources.LoadAsync, _site?.Configuration.Weighment.SourceMenuLabel));
             NavItems.Add(new NavItem("Destinations", "", Fleet.Destinations, Fleet.Destinations.LoadAsync));
+        }
+
+        if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
+        {
+            NavItems.Add(new NavItem("SlipHistory", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
+        }
+
+        if (p.Contains(Permission.ManageMasters))
+        {
             NavItems.Add(new NavItem("ProjectData", "", DataImport));
         }
 
