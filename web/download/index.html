@@ -38,7 +38,7 @@
 
   <section class="card hero">
     <a class="btn" id="dl" href="/MRFWeighment-win-Setup.exe" download>Download for Windows</a>
-    <div class="meta" id="meta">Version 0.4.2 · 84 MB · Windows 10 or 11 (64-bit)</div>
+    <div class="meta" id="meta">Version 0.4.3 · 84 MB · Windows 10 or 11 (64-bit)</div>
     <div class="meta">Download not starting? <a id="gh" href="https://github.com/yuvi007yuvi/wigment-software/releases/latest/download/MRFWeighment-win-Setup.exe">Get it from GitHub instead</a> (always the newest version).</div>
   </section>
 
@@ -71,7 +71,7 @@
     .then(function (rel) {
       if (!rel) return;
       var v = String(rel.tag_name || '').replace(/^v/, '');
-      if (v && v !== '0.4.2') document.getElementById('gh').textContent = 'Get the newest version (' + v + ') from GitHub';
+      if (v && v !== '0.4.3') document.getElementById('gh').textContent = 'Get the newest version (' + v + ') from GitHub';
     })
     .catch(function () {});
 })();
