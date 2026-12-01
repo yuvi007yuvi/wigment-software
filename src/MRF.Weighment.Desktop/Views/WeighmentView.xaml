@@ -280,6 +280,7 @@
                 <TextBlock Text="{Binding UnitLabel}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Slate600}" VerticalAlignment="Bottom" Margin="10,0,0,12" />
               </StackPanel>
               <TextBlock AutomationProperties.AutomationId="IndicatorStatus" Text="{Binding StatusText}" HorizontalAlignment="Center" FontSize="11" Foreground="{StaticResource Slate500}" />
+              <TextBlock AutomationProperties.AutomationId="AutoFindStatus" Text="{Binding AutoFindText}" HorizontalAlignment="Center" FontSize="11" Foreground="{StaticResource Amber700}" TextWrapping="Wrap" TextAlignment="Center" />
 
               <!-- Simulator control -->
               <Border BorderBrush="{StaticResource Amber500}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,10,0,0"

@@ -48,8 +48,33 @@ public sealed class SerialIndicatorTransport : IIndicatorTransport
         return Task.CompletedTask;
     }
 
-    public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
-        (_port ?? throw new InvalidOperationException("Port is not open.")).BaseStream.ReadAsync(buffer, cancellationToken);
+    /// <summary>
+    /// Waits for data without blocking. The serial stream's own asynchronous read ignores cancellation
+    /// while no data arrives (a silent indicator would keep a scan or a stop request waiting forever),
+    /// so this checks for available bytes every few milliseconds and honours the token between checks.
+    /// </summary>
+    public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        var port = _port ?? throw new InvalidOperationException("Port is not open.");
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!port.IsOpen)
+            {
+                throw new IOException($"{_settings.PortName} was closed.");
+            }
+
+            var available = port.BytesToRead;
+            if (available > 0)
+            {
+                return port.BaseStream.Read(buffer.Span[..Math.Min(available, buffer.Length)]);
+            }
+
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(15);
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) =>
         (_port ?? throw new InvalidOperationException("Port is not open.")).BaseStream.WriteAsync(data, cancellationToken);

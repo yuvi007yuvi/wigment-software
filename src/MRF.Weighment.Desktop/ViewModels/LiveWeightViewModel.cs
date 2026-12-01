@@ -38,6 +38,9 @@ public sealed partial class LiveWeightViewModel : ObservableObject
     [ObservableProperty] private bool _isNegative;
     [ObservableProperty] private bool _isEnabled;
     [ObservableProperty] private bool _isSimulator;
+
+    /// <summary>Progress of the automatic search for the indicator (empty when there is nothing to say).</summary>
+    [ObservableProperty] private string _autoFindText = string.Empty;
     [ObservableProperty] private string _simulatorTargetText = "0";
     [ObservableProperty] private string? _simulatorError;
 

@@ -9,6 +9,9 @@
 
       <TextBlock Style="{StaticResource FieldLabel}" Text="Connection" />
       <ComboBox AutomationProperties.Name="Connection" ItemsSource="{Binding Connections}" SelectedItem="{Binding Connection}" />
+      <CheckBox Margin="0,10,0,0" Content="Find the indicator automatically" IsChecked="{Binding AutoDetect}" AutomationProperties.Name="Find the indicator automatically" />
+      <TextBlock FontSize="11" Foreground="{StaticResource Slate500}" TextWrapping="Wrap" Margin="0,2,0,0"
+                 Text="When no indicator is set up, or a serial indicator sends nothing for 30 seconds, the app scans the COM ports (while an administrator is signed in) and saves the one that gives weights. It tries again every 15 minutes." />
 
       <StackPanel Visibility="{Binding IsSerial, Converter={StaticResource BoolToVisibility}}">
         <TextBlock Style="{StaticResource SectionHeader}" Text="Serial port (RS-232 / USB)" />

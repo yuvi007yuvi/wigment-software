@@ -135,6 +135,12 @@ public sealed record HardwareSettings
 {
     public IndicatorConnection Connection { get; init; } = IndicatorConnection.None;
 
+    /// <summary>
+    /// Look for the indicator by itself: when none is set up, or a serial one sends nothing, the app scans the
+    /// COM ports (administrator signed in) and saves the port that gives readable weights.
+    /// </summary>
+    public bool AutoDetect { get; init; } = true;
+
     public SerialSettings Serial { get; init; } = new();
 
     public TcpSettings Tcp { get; init; } = new();

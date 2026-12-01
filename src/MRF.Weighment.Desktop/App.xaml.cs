@@ -66,6 +66,7 @@ public partial class App : System.Windows.Application
                     typeof(App).Assembly.GetName().Version?.ToString() ?? "0.0.0");
                 services.AddSingleton<CloudSyncViewModel>();
                 services.AddSingleton<LiveWeightViewModel>();
+                services.AddSingleton<IndicatorAutoFinder>();
                 services.AddSingleton(_ => new SlipRenderer(
                     context.Configuration.GetValue<QuestPdfLicense?>("Printing:QuestPdfLicense")
                     ?? throw new InvalidOperationException("Set Printing:QuestPdfLicense in appsettings.json to the QuestPDF licence your organisation holds.")));

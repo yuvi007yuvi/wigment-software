@@ -360,6 +360,7 @@ public static class HardwareServiceCollectionExtensions
         services.AddSingleton<SimulatedWeighbridge>();
         services.AddSingleton<IIndicatorTransportFactory, IndicatorTransportFactory>();
         services.AddSingleton<IndicatorMonitor>();
+        services.AddSingleton<IndicatorAutoDetector>();
         return services;
     }
 }

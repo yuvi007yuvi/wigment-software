@@ -88,6 +88,12 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (!ScanGate.TryEnter())
+        {
+            ScanSummary = "The automatic search for the weighbridge is running. Try again in a minute.";
+            return;
+        }
+
         IsScanning = true;
         ErrorMessage = null;
         LastResult = null;
@@ -112,6 +118,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            ScanGate.Exit();
             IsScanning = false;
             _scan.Dispose();
             _scan = null;

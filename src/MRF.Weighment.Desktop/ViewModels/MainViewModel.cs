@@ -61,6 +61,7 @@ public sealed partial class MainViewModel : ViewModelBase
         FleetPagesViewModel fleet,
         DataImportViewModel dataImport,
         UsersPageViewModel users,
+        IndicatorAutoFinder autoFinder,
         RolesPageViewModel roles,
         HardwareSettingsViewModel hardware,
         WeighingSettingsViewModel weighingSettings,
@@ -87,6 +88,9 @@ public sealed partial class MainViewModel : ViewModelBase
         Fleet = fleet;
         DataImport = dataImport;
         UsersPage = users;
+        AutoFinder = autoFinder;
+        AutoFinder.StatusChanged += (_, text) => ShowAutoFindStatus(text);
+        AutoFinder.Found += (_, _) => _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(LoadAsync);
         RolesPage = roles;
         DataImport.Changed += async (_, _) =>
         {
@@ -120,6 +124,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public DataImportViewModel DataImport { get; }
 
     public UsersPageViewModel UsersPage { get; }
+
+    public IndicatorAutoFinder AutoFinder { get; }
 
     public RolesPageViewModel RolesPage { get; }
 
@@ -237,6 +243,7 @@ public sealed partial class MainViewModel : ViewModelBase
         {
             Hardware.Load(_site);
             Diagnostics.Load(_site);
+            AutoFinder.Start(_site);
         }
 
         if (p.Contains(Permission.ManageClientSettings))
@@ -305,6 +312,12 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Hardware", "", Hardware));
             NavItems.Add(new NavItem("Diagnostics", "", Diagnostics, Diagnostics.OpenAsync));
         }
+    }
+
+    private void ShowAutoFindStatus(string? text)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        dispatcher?.BeginInvoke(new Action(() => Live.AutoFindText = text ?? string.Empty));
     }
 
     private async Task ReloadWeighmentAsync()

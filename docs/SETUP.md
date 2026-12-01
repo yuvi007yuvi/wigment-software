@@ -83,6 +83,11 @@ Press **Next** through the steps, then **Set up**, then sign in as that administ
 2. Open **Device Manager → Ports (COM & LPT)** and note the COM port, such as `COM3`. If no port is listed, install the USB-serial driver.
 3. In the indicator's setup menu, set the serial output to **Continuous** if it has that option. Most indicators are easiest to use this way. Demand mode also works (see below).
 
+### 3a-2. Automatic search
+The app looks for the indicator by itself. While an administrator is signed in and no indicator is set up (or a serial one sends nothing for 30 seconds), it scans the COM ports and saves the one that gives readable weights. The Weighment page's live-weight panel says "Looking for the weighbridge on the COM ports…", then "Weighbridge found on COMx @ speed and connected." It tries again every 15 minutes while the problem lasts. Turn it off with **Hardware → Find the indicator automatically**. A simulator or a network (TCP) indicator is never searched for.
+
+If nothing is found, check the cable (some indicators need a crossed, null-modem cable), the indicator's serial output (set it to continuous if it has the option), and use the manual scan below.
+
 ### 3b. Auto-detect the port and baud rate (recommended)
 1. Go to **Diagnostics** (left menu).
 2. If possible, put a load on the weighbridge, or have a person stand on it. A non-zero, changing weight makes detection more reliable.

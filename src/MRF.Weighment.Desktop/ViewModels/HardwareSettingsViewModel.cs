@@ -40,6 +40,7 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsSerial), nameof(IsTcp), nameof(UsesParser))]
     private IndicatorConnection _connection;
 
+    [ObservableProperty] private bool _autoDetect = true;
     [ObservableProperty] private string _portName = "COM1";
     [ObservableProperty] private int _baudRate = 9600;
     [ObservableProperty] private string _dataBits = "8";
@@ -100,6 +101,7 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
         RtsEnable = h.Serial.RtsEnable;
         ReverseDigits = h.Parser.ReverseDigits;
         PollCommand = h.PollCommand;
+        AutoDetect = h.AutoDetect;
         PollIntervalMs = h.PollIntervalMilliseconds.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -123,6 +125,7 @@ public sealed partial class HardwareSettingsViewModel : ViewModelBase
         var settings = _loaded with
         {
             Connection = Connection,
+            AutoDetect = AutoDetect,
             Serial = new SerialSettings { PortName = PortName.Trim().ToUpperInvariant(), BaudRate = BaudRate, DataBits = dataBits, Parity = Parity, StopBits = StopBits, DtrEnable = DtrEnable, RtsEnable = RtsEnable },
             PollCommand = PollCommand,
             PollIntervalMilliseconds = pollInterval,
