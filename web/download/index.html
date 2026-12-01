@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Download WeighT360Pro</title>
+<style>
+  :root { --bg: #f4f7f5; --card: #fff; --text: #17231d; --muted: #5b6b62; --line: #dbe5df; --brand: #0f7a4f; --brand-text: #fff; --soft: #e8f4ee; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1613; --card: #17201b; --text: #e7efe9; --muted: #98a89f; --line: #2a362f; --brand: #2fb585; --brand-text: #06130d; --soft: #15261d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 56px; }
+  header { text-align: center; margin-bottom: 24px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; margin-bottom: 16px; }
+  .hero { text-align: center; }
+  .btn { display: inline-block; background: var(--brand); color: var(--brand-text); text-decoration: none; font-weight: 700; font-size: 20px; padding: 16px 32px; border-radius: 12px; }
+  .btn:focus-visible, a:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 12px; min-height: 21px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  ol { margin: 0; padding-left: 22px; } li { margin: 6px 0; }
+  .note { background: var(--soft); border-radius: 10px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
+  a { color: var(--brand); }
+  .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+  code { background: var(--soft); padding: 1px 6px; border-radius: 5px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>WeighT360Pro</h1>
+    <p>Weighbridge software for Windows</p>
+  </header>
+
+  <section class="card hero">
+    <a class="btn" id="dl" href="/MRFWeighment-win-Setup.exe" download>Download for Windows</a>
+    <div class="meta" id="meta">Version 0.4.1 · 84 MB · Windows 10 or 11 (64-bit)</div>
+    <div class="meta">Download not starting? <a id="gh" href="https://github.com/yuvi007yuvi/wigment-software/releases/latest/download/MRFWeighment-win-Setup.exe">Get it from GitHub instead</a> (always the newest version).</div>
+  </section>
+
+  <section class="card">
+    <h2>Install in 3 steps</h2>
+    <ol>
+      <li>Open the downloaded <code>MRFWeighment-win-Setup.exe</code>. If Windows shows a warning, choose <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>The app installs by itself and opens. Nothing else needs to be installed.</li>
+      <li>In the Setup wizard, press <b>Auto fill</b> on each step, then <b>Set up</b>. <b>Write down the password it shows.</b></li>
+    </ol>
+    <div class="note">To connect the PC to the cloud, open <b>Cloud Sync &rarr; Quick connect</b> in the app and paste the activation code your administrator gives you.</div>
+  </section>
+
+  <section class="card">
+    <h2>Other downloads</h2>
+    <div class="links">
+      <a id="portable" href="https://github.com/yuvi007yuvi/wigment-software/releases/latest/download/MRFWeighment-win-Portable.zip">Portable copy (no install, no automatic updates)</a>
+      <a href="https://github.com/yuvi007yuvi/wigment-software/releases">All versions</a>
+    </div>
+    <p class="meta">An installed copy updates itself when a new version is released.</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  // The main button serves the copy of the installer kept on this site (works where GitHub's file server is blocked).
+  // Show the newest GitHub version next to the GitHub link, so people can tell if this copy is behind.
+  fetch('https://api.github.com/repos/yuvi007yuvi/wigment-software/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel) return;
+      var v = String(rel.tag_name || '').replace(/^v/, '');
+      if (v && v !== '0.4.1') document.getElementById('gh').textContent = 'Get the newest version (' + v + ') from GitHub';
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>
