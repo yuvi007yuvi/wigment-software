@@ -227,6 +227,7 @@
     clients = await rpc('w360_admin_clients');
     var sel = $('clientPick');
     sel.innerHTML = '<option value="">All companies</option>' + clients.map(function (c) { return '<option value="' + esc(c.client_id) + '">' + esc(c.name || c.code || c.client_id) + '</option>'; }).join('');
+    if (!clientId && clients.length === 1) clientId = clients[0].client_id; // only one company: select it
     sel.value = clientId;
   }
   $('clientPick').onchange = function () { clientId = this.value; page = 0; show(tab); };
@@ -364,7 +365,10 @@
     return id;
   }
   async function renderUsers() {
-    if (!clientId) { $('uList').innerHTML = '<p class="muted">Pick a company first.</p>'; $('uReqs').innerHTML = ''; $('uPc').innerHTML = ''; return; }
+    if (!clientId) {
+      $('uList').innerHTML = '<p class="muted">' + (clients.length ? 'Pick a company in the box at the top.' : 'No company has connected yet. Connect a PC first: Registration codes tab, copy the activation code, then paste it in the app under Cloud Sync, Quick connect. The company appears here after the PC syncs.') + '</p>';
+      $('uReqs').innerHTML = ''; $('uPc').innerHTML = ''; return;
+    }
     pcs = (await rpc('w360_admin_installations', { p_client_id: clientId })).filter(function (p) { return p.installation_id; });
     $('uPc').innerHTML = pcs.map(function (p) { return '<option value="' + esc(p.installation_id) + '">' + esc((p.site_name || '') + ' · ' + (p.code || '') + ' ' + (p.machine_name || '')) + '</option>'; }).join('');
     var roles = ['Operator', 'Supervisor', 'ClientAdmin'].map(function (r) { return '<option value="r:' + r + '">' + r + '</option>'; });
