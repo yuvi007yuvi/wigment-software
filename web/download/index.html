@@ -60,6 +60,17 @@
     </div>
     <p class="meta">An installed copy updates itself when a new version is released.</p>
   </section>
+
+  <section class="card">
+    <h2>Weighbridge not connecting? Find the old software's settings</h2>
+    <p class="meta" style="margin-top:0">A read-only script that looks on this PC for how the old software talked to the indicator (COM port, speed, commands). It changes nothing and sends nothing. It writes <code>old-software-report.txt</code> on the Desktop; send that file to your support contact.</p>
+    <div class="links"><a href="/find-old-software.ps1" download>Download find-old-software.ps1</a></div>
+    <ol>
+      <li>Download the script, then right-click the <b>Start</b> button and choose <b>Windows PowerShell</b>.</li>
+      <li>Paste this and press Enter: <code>powershell -ExecutionPolicy Bypass -File "$HOME\Downloadsind-old-software.ps1"</code></li>
+      <li>Wait one to three minutes. The report opens in Notepad when it is done.</li>
+    </ol>
+  </section>
 </main>
 <script>
 (function () {
