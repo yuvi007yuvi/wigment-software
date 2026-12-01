@@ -106,6 +106,13 @@ If nothing is found, check the cable (some indicators need a crossed, null-modem
 - In **Hardware**, try turning on **Raise DTR** and **Raise RTS**. Many USB-serial cables send nothing until these are on.
 - Close any other program that holds the COM port, such as an old weighbridge program or a terminal app.
 
+### 3b-2. Tests for a silent indicator (Diagnostics)
+If the live weight stays at dashes ("waiting for data"), use these on **Diagnostics**. The **Raw indicator data** box at the top shows every byte the indicator sends, with a count.
+
+- **Check port and lines:** opens the chosen port and watches it for 5 seconds. It shows the signal lines (CTS, DSR, carrier) and any bytes that arrive. A 3-wire cable does not carry the signal lines, so "off" proves nothing by itself.
+- **Loopback test:** unplug the indicator cable, join pins 2 and 3 of the PC's 9-pin connector with a paperclip, and press the button. A pass means the PC's port and the app work, so the fault is the cable or the indicator's serial output. A fail points at the PC port, the join, or the wrong COM port.
+- **Deep scan:** a slower, wider scan (several minutes) that listens with other data formats (7 data bits with even or odd parity, 8 with even parity), other handshake settings, and 38400, 57600, 115200, 300 and 600 baud. It sends nothing. If bytes arrive but cannot be read as a weight, the table says so: send a photo of it and of the Raw indicator data, and the indicator's format can be added.
+
 ### 3c. Manual settings (Hardware page)
 Use **Hardware** to fine-tune what the scan set, or to enter everything by hand:
 - **Connection:** Serial, TCP/IP (for network indicators) or **Simulator** (training, or testing with no scale).

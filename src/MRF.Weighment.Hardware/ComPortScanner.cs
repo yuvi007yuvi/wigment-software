@@ -5,9 +5,12 @@ using MRF.Weighment.ClientConfiguration;
 namespace MRF.Weighment.Hardware;
 
 /// <summary>One port/baud/command combination tried by the scanner.</summary>
-public sealed record ScanAttempt(string Port, int BaudRate, string? PollCommand, int Bytes, int Readings, IReadOnlyList<decimal> SampleWeights, string SampleText, string? Error)
+public sealed record ScanAttempt(string Port, int BaudRate, string? PollCommand, int Bytes, int Readings, IReadOnlyList<decimal> SampleWeights, string SampleText, string? Error, SerialSettings? Serial = null)
 {
-    public string Label => $"{Port} @ {BaudRate}" + (PollCommand is null ? " (listen)" : $" (send {Escape(PollCommand)})");
+    public string Label => $"{Port} @ {BaudRate}{FormatNote}" + (PollCommand is null ? " (listen)" : $" (send {Escape(PollCommand)})");
+
+    /// <summary>The data format and handshake lines when they are not the usual 8-N-1 with DTR and RTS on.</summary>
+    private string FormatNote => Serial is null ? string.Empty : $"{(Serial is { DataBits: 8, Parity: SerialParity.None, StopBits: SerialStopBits.One } ? string.Empty : $" {Serial.DataBits}{Serial.Parity.ToString()[0]}{(Serial.StopBits == SerialStopBits.One ? "1" : "2")}")}{(Serial.DtrEnable && Serial.RtsEnable ? string.Empty : $" DTR {(Serial.DtrEnable ? "on" : "off")} RTS {(Serial.RtsEnable ? "on" : "off")}")}";
 
     internal static string Escape(string s) => s.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)
         .Replace("\u0002", "\\x02", StringComparison.Ordinal).Replace("\u0005", "\\x05", StringComparison.Ordinal);
@@ -60,7 +63,7 @@ public sealed class ComPortScanner
             var unusable = false;
             foreach (var baud in BaudRates)
             {
-                var attempt = await ListenAsync(port, baud, null, listenTime, cancellationToken).ConfigureAwait(false);
+                var attempt = await ListenAsync(new SerialSettings { PortName = port, BaudRate = baud }, null, listenTime, cancellationToken).ConfigureAwait(false);
                 attempts.Add(attempt);
                 progress?.Report(attempt);
                 if (attempt.Error is not null)
@@ -91,7 +94,7 @@ public sealed class ComPortScanner
             {
                 foreach (var command in PollCandidates)
                 {
-                    var attempt = await ListenAsync(port, 9600, command, listenTime, cancellationToken).ConfigureAwait(false);
+                    var attempt = await ListenAsync(new SerialSettings { PortName = port, BaudRate = 9600 }, command, listenTime, cancellationToken).ConfigureAwait(false);
                     attempts.Add(attempt);
                     progress?.Report(attempt);
                     if (attempt.Error is not null)
@@ -116,6 +119,80 @@ public sealed class ComPortScanner
         return new ScanResult(attempts, best);
     }
 
+    /// <summary>Data formats a deep scan tries, besides the usual 8-N-1 (some indicators use 7 data bits with parity).</summary>
+    private static readonly (int DataBits, SerialParity Parity)[] DeepFormats =
+        [(8, SerialParity.None), (7, SerialParity.Even), (7, SerialParity.Odd), (8, SerialParity.Even)];
+
+    /// <summary>The combinations a deep scan listens to on one port, most likely first: about 50 tries.</summary>
+    public static IReadOnlyList<SerialSettings> DeepPlan(string port)
+    {
+        var plan = new List<SerialSettings>();
+
+        // 1. Common speeds with each data format, handshake lines raised.
+        foreach (var (bits, parity) in DeepFormats)
+        {
+            foreach (var baud in BaudRates)
+            {
+                plan.Add(new SerialSettings { PortName = port, BaudRate = baud, DataBits = bits, Parity = parity });
+            }
+        }
+
+        // 2. Handshake lines off or only one raised: some indicators send only when a line is low or high.
+        foreach (var (dtr, rts) in new[] { (false, false), (true, false), (false, true) })
+        {
+            foreach (var (bits, parity) in DeepFormats.Take(2))
+            {
+                foreach (var baud in new[] { 9600, 2400, 4800 })
+                {
+                    plan.Add(new SerialSettings { PortName = port, BaudRate = baud, DataBits = bits, Parity = parity, DtrEnable = dtr, RtsEnable = rts });
+                }
+            }
+        }
+
+        // 3. Less common speeds.
+        foreach (var (bits, parity) in DeepFormats.Take(2))
+        {
+            foreach (var baud in new[] { 38400, 57600, 115200, 300, 600 })
+            {
+                plan.Add(new SerialSettings { PortName = port, BaudRate = baud, DataBits = bits, Parity = parity });
+            }
+        }
+
+        return plan;
+    }
+
+    /// <summary>
+    /// A slower, wider scan for an indicator that stays silent in the normal scan: other data formats,
+    /// handshake line settings and less common speeds, listening only (nothing is sent).
+    /// It stops at the first combination that gives readable weights. Bytes that arrive but cannot be read
+    /// show in the attempts, which points to a format the app does not know yet.
+    /// </summary>
+    public async Task<ScanResult> DeepScanAsync(IReadOnlyList<string> ports, TimeSpan listenTime, IProgress<ScanAttempt>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        var attempts = new List<ScanAttempt>();
+        foreach (var port in ports)
+        {
+            foreach (var settings in DeepPlan(port))
+            {
+                var attempt = await ListenAsync(settings, null, listenTime, cancellationToken).ConfigureAwait(false);
+                attempts.Add(attempt);
+                progress?.Report(attempt);
+                if (attempt.Error is not null)
+                {
+                    break; // in use or missing: the other combinations would fail the same way
+                }
+
+                if (attempt.Readings > 0)
+                {
+                    return new ScanResult(attempts, attempt);
+                }
+            }
+        }
+
+        return new ScanResult(attempts, null);
+    }
+
     /// <summary>Settings to apply for a scan result (port, baud, poll command, generic frame format).</summary>
     public static HardwareSettings Apply(HardwareSettings current, ScanAttempt found)
     {
@@ -124,7 +201,7 @@ public sealed class ComPortScanner
         return current with
         {
             Connection = IndicatorConnection.Serial,
-            Serial = current.Serial with { PortName = found.Port, BaudRate = found.BaudRate },
+            Serial = found.Serial ?? (current.Serial with { PortName = found.Port, BaudRate = found.BaudRate }),
             Parser = current.Parser with
             {
                 Pattern = FrameParserSettings.GenericPattern,
@@ -136,9 +213,10 @@ public sealed class ComPortScanner
         };
     }
 
-    private async Task<ScanAttempt> ListenAsync(string port, int baud, string? command, TimeSpan listenTime, CancellationToken cancellationToken)
+    private async Task<ScanAttempt> ListenAsync(SerialSettings settings, string? command, TimeSpan listenTime, CancellationToken cancellationToken)
     {
-        var settings = new SerialSettings { PortName = port, BaudRate = baud };
+        var port = settings.PortName;
+        var baud = settings.BaudRate;
         var splitter = new FrameSplitter(FrameParserSettings.AnyControlTerminator);
         var weights = new List<decimal>();
         var sample = new StringBuilder();
@@ -153,7 +231,7 @@ public sealed class ComPortScanner
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            return new ScanAttempt(port, baud, command, 0, 0, [], string.Empty, ex.Message);
+            return new ScanAttempt(port, baud, command, 0, 0, [], string.Empty, ex.Message, settings);
         }
 
         using var window = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -195,12 +273,12 @@ public sealed class ComPortScanner
         {
             await window.CancelAsync().ConfigureAwait(false);
             await poll.ConfigureAwait(false);
-            return new ScanAttempt(port, baud, command, bytes, weights.Count, weights.TakeLast(5).ToList(), sample.ToString(), ex.Message);
+            return new ScanAttempt(port, baud, command, bytes, weights.Count, weights.TakeLast(5).ToList(), sample.ToString(), ex.Message, settings);
         }
 
         await window.CancelAsync().ConfigureAwait(false);
         await poll.ConfigureAwait(false);
-        return new ScanAttempt(port, baud, command, bytes, weights.Count, weights.TakeLast(5).ToList(), sample.ToString(), null);
+        return new ScanAttempt(port, baud, command, bytes, weights.Count, weights.TakeLast(5).ToList(), sample.ToString(), null, settings);
     }
 
     private static async Task PollAsync(IIndicatorTransport transport, string command, CancellationToken token)

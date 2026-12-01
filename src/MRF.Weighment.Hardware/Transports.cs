@@ -6,7 +6,7 @@ using MRF.Weighment.ClientConfiguration;
 namespace MRF.Weighment.Hardware;
 
 /// <summary>RS-232 / USB-serial indicator. Not yet validated against physical hardware.</summary>
-public sealed class SerialIndicatorTransport : IIndicatorTransport
+public sealed class SerialIndicatorTransport : IIndicatorTransport, ISerialLineStatus
 {
     private readonly SerialSettings _settings;
     private SerialPort? _port;
@@ -18,6 +18,12 @@ public sealed class SerialIndicatorTransport : IIndicatorTransport
 
     public string Description =>
         $"{_settings.PortName} {_settings.BaudRate} {_settings.DataBits}{_settings.Parity.ToString()[0]}{(_settings.StopBits == SerialStopBits.One ? "1" : _settings.StopBits == SerialStopBits.Two ? "2" : "1.5")}";
+
+    public SerialLines ReadLines()
+    {
+        var port = _port ?? throw new InvalidOperationException("Port is not open.");
+        return new SerialLines(port.CtsHolding, port.DsrHolding, port.CDHolding);
+    }
 
     public Task OpenAsync(CancellationToken cancellationToken)
     {
