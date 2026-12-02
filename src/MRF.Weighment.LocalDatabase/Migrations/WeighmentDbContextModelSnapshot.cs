@@ -403,6 +403,10 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("created_at_utc");
 
+                    b.Property<Guid?>("DefaultMaterialId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("default_material_id");
+
                     b.Property<string>("DriverMobile")
                         .HasMaxLength(40)
                         .HasColumnType("TEXT")
@@ -456,6 +460,9 @@ namespace MRF.Weighment.LocalDatabase.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_vehicles");
+
+                    b.HasIndex("DefaultMaterialId")
+                        .HasDatabaseName("ix_vehicles_default_material_id");
 
                     b.HasIndex("VehicleTypeId")
                         .HasDatabaseName("ix_vehicles_vehicle_type_id");
@@ -1224,6 +1231,12 @@ namespace MRF.Weighment.LocalDatabase.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_vehicles_clients_client_id");
+
+                    b.HasOne("MRF.Weighment.Domain.Masters.Material", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultMaterialId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_vehicles_materials_default_material_id");
 
                     b.HasOne("MRF.Weighment.Domain.Masters.VehicleType", null)
                         .WithMany()

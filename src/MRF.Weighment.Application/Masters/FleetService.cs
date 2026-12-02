@@ -28,7 +28,8 @@ public sealed record VehicleSummary(
     decimal? EffectiveTareKg,
     DateTimeOffset? TareRecordedAtUtc,
     bool IsActive,
-    int Revision)
+    int Revision,
+    Guid? DefaultMaterialId = null)
 {
     public override string ToString() => $"{Number} ({VehicleTypeName})";
 }
@@ -43,7 +44,7 @@ public sealed record DestinationSummary(Guid Id, string Code, string Name, strin
     public override string ToString() => Name;
 }
 
-public sealed record VehicleInput(string Number, Guid VehicleTypeId, string? DriverName, string? DriverMobile, string? Owner, decimal? StoredTareKg);
+public sealed record VehicleInput(string Number, Guid VehicleTypeId, string? DriverName, string? DriverMobile, string? Owner, decimal? StoredTareKg, Guid? DefaultMaterialId = null);
 
 /// <summary>
 /// Vehicle types, vehicles (with stored tare), sources and destinations - the WSMS-style
@@ -151,6 +152,11 @@ public sealed class FleetService
 
             vehicle = Vehicle.Create(Entity.NewId(), _session.ClientId, number, type.Id, input.DriverName, input.DriverMobile, input.Owner, tare, now);
             _masters.Add(vehicle);
+        }
+
+        if (vehicle.DefaultMaterialId != input.DefaultMaterialId)
+        {
+            vehicle.SetDefaultMaterial(input.DefaultMaterialId, now);
         }
 
         var summary = Summarize(vehicle, type);
@@ -285,7 +291,8 @@ public sealed class FleetService
         v.EffectiveTare(type)?.Kilograms,
         v.TareRecordedAtUtc,
         v.IsActive,
-        v.Revision);
+        v.Revision,
+        v.DefaultMaterialId);
 
     private static Weight? ToWeight(decimal? kilograms) => kilograms is { } kg && kg > 0 ? Weight.FromKilograms(kg) : null;
 }

@@ -125,6 +125,8 @@ public sealed class Vehicle : Entity, Common.ITenantEntity
 
     public Guid VehicleTypeId { get; private set; }
 
+    public Guid? DefaultMaterialId { get; private set; }
+
     public string? DriverName { get; private set; }
 
     public string? DriverMobile { get; private set; }
@@ -191,6 +193,12 @@ public sealed class Vehicle : Entity, Common.ITenantEntity
     public void SetStoredTare(Weight? tare, DateTimeOffset atUtc)
     {
         ApplyTare(tare, atUtc);
+        Touch(atUtc);
+    }
+
+    public void SetDefaultMaterial(Guid? materialId, DateTimeOffset atUtc)
+    {
+        DefaultMaterialId = materialId is { } id && id != Guid.Empty ? id : null;
         Touch(atUtc);
     }
 

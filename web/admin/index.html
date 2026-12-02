@@ -113,6 +113,17 @@
       <div class="err" id="err"></div>
 
     <section id="tab-companies" class="card"></section>
+    <section id="licBox" class="card" hidden>
+      <h2>Manage licence duration (selected company)</h2>
+      <div class="row">
+        <div><label>Status</label><select id="licStatus"><option value="active">Active</option><option value="suspended">Suspended</option><option value="expired">Expired</option></select></div>
+        <div><label>Max PCs</label><input id="licMaxPcs" type="number" min="1" value="1"></div>
+        <div><label>Valid until (blank = no expiry)</label><input id="licValidUntil" type="date"></div>
+        <button class="secondary" id="licAddYear">+1 Year</button>
+        <button class="primary" id="licSave">Save licence</button>
+      </div>
+      <div class="okt" id="licOk" style="margin-top:8px;"></div>
+    </section>
     <section id="tab-pcs" class="card" hidden></section>
 
     <section id="tab-data" hidden>
@@ -311,6 +322,23 @@
     } catch (e) { showErr(e); }
   }
 
+  $('licAddYear').onclick = function () {
+    var base = $('licValidUntil').value ? new Date($('licValidUntil').value) : new Date();
+    base.setFullYear(base.getFullYear() + 1);
+    $('licValidUntil').value = base.toISOString().slice(0, 10);
+  };
+  $('licSave').onclick = async function () {
+    if (!clientId) return;
+    $('licOk').textContent = '';
+    try {
+      var v = $('licValidUntil').value ? new Date($('licValidUntil').value + 'T23:59:59Z').toISOString() : null;
+      await rpc('w360_admin_set_license', { p_client_id: clientId, p_status: $('licStatus').value, p_max_pcs: Number($('licMaxPcs').value || 1), p_valid_until: v });
+      $('licOk').textContent = 'Licence updated.';
+      await loadClients();
+      await renderCompanies();
+    } catch (e) { setErr(e); }
+  };
+
   async function renderCompanies() {
     await loadClients();
     $('tab-companies').innerHTML = '<h2>Registered companies</h2>' + table([
@@ -499,9 +527,9 @@
   // ---------- masters (project-wise data sent to PCs) ----------
   var mTimer = null, mPcs = [], mRows = [];
   var ENT = {
-    vehicle: { label: 'Vehicle', req: 'number', fields: [['number', 'Vehicle no.'], ['type', 'Vehicle type'], ['driver', 'Driver'], ['mobile', 'Mobile'], ['owner', 'Owner'], ['tareKg', 'Tare (kg)']],
-      alias: { number: ['vehicleno', 'vehiclenumber', 'number', 'vehicle', 'regno', 'registration', 'registrationno'], type: ['vehicletype', 'type'], driver: ['driver', 'drivername'], mobile: ['mobile', 'drivermobile', 'phone', 'mobileno'], owner: ['owner', 'ownername'], tareKg: ['tare', 'tarekg', 'tareweight', 'storedtare'] },
-      sample: [['Vehicle No', 'Vehicle Type', 'Driver', 'Mobile', 'Owner', 'Tare (kg)'], ['UP85AB1234', 'Tipper', 'Ramesh', '9000011111', 'ABC Transport', '9870']] },
+    vehicle: { label: 'Vehicle', req: 'number', fields: [['number', 'Vehicle no.'], ['type', 'Vehicle type'], ['material', 'Waste type (optional)'], ['driver', 'Driver'], ['mobile', 'Mobile'], ['owner', 'Owner'], ['tareKg', 'Tare (kg)']],
+      alias: { number: ['vehicleno', 'vehiclenumber', 'number', 'vehicle', 'regno', 'registration', 'registrationno'], type: ['vehicletype', 'type'], material: ['wastetype', 'waste', 'material', 'materialname', 'defaultmaterial'], driver: ['driver', 'drivername'], mobile: ['mobile', 'drivermobile', 'phone', 'mobileno'], owner: ['owner', 'ownername'], tareKg: ['tare', 'tarekg', 'tareweight', 'storedtare'] },
+      sample: [['Vehicle No', 'Vehicle Type', 'Waste Type', 'Driver', 'Mobile', 'Owner', 'Tare (kg)'], ['UP85AB1234', 'Tipper', 'SOLID WASTE', 'Ramesh', '9000011111', 'ABC Transport', '9870']] },
     material: { label: 'Waste type', req: 'name', fields: [['name', 'Waste type'], ['code', 'Code (optional)'], ['category', 'Category (optional)']],
       alias: { name: ['wastetype', 'waste', 'name', 'material', 'materialname', 'wastename'], code: ['code', 'wastecode', 'materialcode'], category: ['category', 'group'] },
       sample: [['Code', 'Waste Type', 'Category'], ['WET', 'Wet waste', 'Organic']] },

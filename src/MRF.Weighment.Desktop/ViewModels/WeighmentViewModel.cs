@@ -155,7 +155,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     private void ToggleManualEntry()
     {
         ManualEntryAllowed = !ManualEntryAllowed;
-        ManualMode = !AutomaticCaptureAllowed && ManualEntryAllowed;
+        ManualMode = ManualEntryAllowed;
     }
     [ObservableProperty] private bool _automaticCaptureAllowed;
     [ObservableProperty] private bool _canOverrideTare;
@@ -287,6 +287,12 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(value.DriverName))
             {
                 DriverName = value.DriverName;
+            }
+
+            if (value.DefaultMaterialId is { } matId
+                && Materials.FirstOrDefault(m => m.Id == matId) is { } mappedMaterial)
+            {
+                SelectedMaterial = mappedMaterial;
             }
 
             DriverMobile = value.DriverMobile ?? DriverMobile;

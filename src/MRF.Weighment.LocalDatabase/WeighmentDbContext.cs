@@ -249,6 +249,7 @@ public sealed class WeighmentDbContext : DbContext
         vehicle.HasIndex(v => new { v.ClientId, v.Number }).IsUnique();
         vehicle.HasOne<Client>().WithMany().HasForeignKey(v => v.ClientId).OnDelete(DeleteBehavior.Restrict);
         vehicle.HasOne<VehicleType>().WithMany().HasForeignKey(v => v.VehicleTypeId).OnDelete(DeleteBehavior.Restrict);
+        vehicle.HasOne<Material>().WithMany().HasForeignKey(v => v.DefaultMaterialId).OnDelete(DeleteBehavior.SetNull);
 
         var source = modelBuilder.Entity<Source>();
         source.ToTable("sources");

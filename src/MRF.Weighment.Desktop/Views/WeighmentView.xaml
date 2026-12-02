@@ -97,12 +97,12 @@
               </StackPanel>
 
               <StackPanel Grid.Row="3" Grid.Column="0">
-                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper DriverName}" />
-                <TextBox AutomationProperties.Name="Driver name" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
-              </StackPanel>
-              <StackPanel Grid.Row="3" Grid.Column="2">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper Material}" />
                 <ComboBox AutomationProperties.Name="Material" ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial}" />
+              </StackPanel>
+              <StackPanel Grid.Row="3" Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper DriverName}" />
+                <TextBox AutomationProperties.Name="Driver name" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
               </StackPanel>
 
               <StackPanel Grid.Row="4" Grid.Column="0">
@@ -407,7 +407,7 @@
                 <Border DockPanel.Dock="Right" Background="#FDE68A" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
                   <TextBlock Text="{Binding OpenWeighments.Count}" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Amber700}" />
                 </Border>
-                <TextBlock Text="{services:Tr PendingTareVehicles}" FontWeight="Bold" FontSize="14" Foreground="#78350F" />
+                <TextBlock Text="Pending Vehicles" FontWeight="Bold" FontSize="14" Foreground="#78350F" />
               </DockPanel>
             </Border>
             <Grid>
