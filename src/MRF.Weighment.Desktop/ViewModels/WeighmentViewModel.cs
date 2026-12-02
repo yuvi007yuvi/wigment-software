@@ -130,6 +130,13 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     [ObservableProperty] private string _remarks = string.Empty;
 
     [ObservableProperty] private bool _manualEntryAllowed = true;
+
+    [RelayCommand]
+    private void ToggleManualEntry()
+    {
+        ManualEntryAllowed = !ManualEntryAllowed;
+        ManualMode = !AutomaticCaptureAllowed && ManualEntryAllowed;
+    }
     [ObservableProperty] private bool _automaticCaptureAllowed;
     [ObservableProperty] private bool _canOverrideTare;
 

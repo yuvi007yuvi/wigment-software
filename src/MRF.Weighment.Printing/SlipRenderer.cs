@@ -377,11 +377,8 @@ public sealed class SlipRenderer
             col.Spacing(8);
 
             // Centered company header
-            col.Item().AlignCenter().Text(slip.CompanyName).FontSize(16).Bold();
-            if (!string.IsNullOrWhiteSpace(slip.CompanyAddress))
-            {
-                col.Item().AlignCenter().Text(slip.CompanyAddress).FontSize(10).Bold();
-            }
+            col.Item().AlignCenter().Text("ECOSTAN INFRA PVT. LTD.").FontSize(16).Bold();
+            col.Item().AlignCenter().Text("Sasni Gate Mathura Road Aligarh").FontSize(10).Bold();
 
             // Slip & vehicle details (two columns)
             col.Item().PaddingTop(4).Row(row =>

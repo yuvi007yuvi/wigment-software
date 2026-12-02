@@ -2,6 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:services="clr-namespace:MRF.Weighment.Desktop.Services">
+  <UserControl.InputBindings>
+    <KeyBinding Key="M" Modifiers="Control+Shift" Command="{Binding ToggleManualEntryCommand}" />
+  </UserControl.InputBindings>
   <UserControl.Resources>
     <Style x:Key="Lamp" TargetType="TextBlock">
       <Setter Property="FontSize" Value="11" />
