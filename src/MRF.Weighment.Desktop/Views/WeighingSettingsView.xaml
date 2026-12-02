@@ -9,6 +9,8 @@
       <ComboBox AutomationProperties.Name="Weighing method" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="WEIGHMENT SCREEN" />
       <ComboBox AutomationProperties.Name="Weighment screen" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Layout}" />
+      <TextBlock Style="{StaticResource FieldLabel}" Text="SLIP FORMAT" />
+      <ComboBox AutomationProperties.Name="Slip format" ItemsSource="{Binding SlipFormats}" SelectedItem="{Binding SlipFormat}" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="NAME OF THE SOURCE FIELD (e.g. Ward and Work, Customer Name)" />
       <TextBox AutomationProperties.Name="Source field name" Text="{Binding SourceLabel, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" />
       <TextBlock Style="{StaticResource FieldLabel}" Text="MENU NAME OF THE SOURCE MASTER (e.g. Ward and Work, Customer Master)" />

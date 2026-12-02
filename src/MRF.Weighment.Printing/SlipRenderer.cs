@@ -64,6 +64,10 @@ public sealed class SlipRenderer
                     {
                         ComposeThermal(page, slip, copyLabel);
                     }
+                    else if (slip.Template.Layout == SlipLayout.Aligarh)
+                    {
+                        ComposeAligarh(page, slip, copyLabel);
+                    }
                     else
                     {
                         ComposeA4(page, slip, copyLabel);
@@ -353,6 +357,132 @@ public sealed class SlipRenderer
             }
 
             col.Item().PaddingTop(4).AlignCenter().Text(PrintLine(slip, copyLabel)).FontSize(6);
+        });
+    }
+
+    private static void ComposeAligarh(PageDescriptor page, SlipData slip, string? copyLabel)
+    {
+        page.Size(PageSizes.A4);
+        page.Margin(14, Unit.Millimetre);
+        page.DefaultTextStyle(t => t.FontSize(10));
+
+        if (slip.Watermark is { } watermark)
+        {
+            page.Background().AlignCenter().AlignMiddle().Rotate(-35)
+                .Text(watermark).FontSize(90).Bold().FontColor(Colors.Grey.Lighten2);
+        }
+
+        page.Content().Column(col =>
+        {
+            col.Spacing(8);
+
+            // Centered company header
+            col.Item().AlignCenter().Text(slip.CompanyName).FontSize(16).Bold();
+            if (!string.IsNullOrWhiteSpace(slip.CompanyAddress))
+            {
+                col.Item().AlignCenter().Text(slip.CompanyAddress).FontSize(10).Bold();
+            }
+
+            // Slip & vehicle details (two columns)
+            col.Item().PaddingTop(4).Row(row =>
+            {
+                row.RelativeItem().Table(table =>
+                {
+                    table.ColumnsDefinition(c =>
+                    {
+                        c.ConstantColumn(34, Unit.Millimetre);
+                        c.ConstantColumn(4, Unit.Millimetre);
+                        c.RelativeColumn();
+                    });
+
+                    AligarhRow(table, "Weigh slip no", slip.SlipNumber);
+                    AligarhRow(table, "Vehicle no", slip.VehicleNumber);
+                    AligarhRow(table, "Material", slip.Material);
+                });
+
+                row.ConstantItem(8, Unit.Millimetre);
+
+                row.RelativeItem().Table(table =>
+                {
+                    table.ColumnsDefinition(c =>
+                    {
+                        c.ConstantColumn(34, Unit.Millimetre);
+                        c.ConstantColumn(4, Unit.Millimetre);
+                        c.RelativeColumn();
+                    });
+
+                    AligarhRow(table, "Customer Name", slip.PartyName ?? "-");
+                    AligarhRow(table, "Vehicle Type", slip.VehicleType ?? "-");
+                });
+            });
+
+            // Weights & timestamps (two columns)
+            col.Item().PaddingTop(8).Row(row =>
+            {
+                row.RelativeItem().Table(table =>
+                {
+                    table.ColumnsDefinition(c =>
+                    {
+                        c.ConstantColumn(34, Unit.Millimetre);
+                        c.ConstantColumn(4, Unit.Millimetre);
+                        c.RelativeColumn();
+                    });
+
+                    AligarhRow(table, "Gross Weight", slip.Gross.Weight);
+                    AligarhRow(table, "Tare Weight", slip.Tare.Weight);
+                    AligarhRow(table, "Net weight", slip.NetWeight, bold: true, fontSize: 11);
+                });
+
+                row.ConstantItem(8, Unit.Millimetre);
+
+                row.RelativeItem().Table(table =>
+                {
+                    table.ColumnsDefinition(c =>
+                    {
+                        c.ConstantColumn(38, Unit.Millimetre);
+                        c.ConstantColumn(4, Unit.Millimetre);
+                        c.RelativeColumn();
+                    });
+
+                    AligarhRow(table, "Gross Date & Time", slip.Gross.Time);
+                    AligarhRow(table, "Tare Date & Time", slip.Tare.Time);
+                });
+            });
+
+            // Footer: optional copy label on left, Operator signature on right
+            col.Item().PaddingTop(18).Row(row =>
+            {
+                row.RelativeItem().Text(copyLabel ?? string.Empty).FontSize(8).FontColor(Colors.Grey.Darken1);
+                row.AutoItem().AlignRight().Text("Operator signature").FontSize(10);
+            });
+        });
+    }
+
+    private static void AligarhRow(TableDescriptor table, string label, string value, bool bold = false, float fontSize = 10)
+    {
+        table.Cell().PaddingVertical(2).Text(t =>
+        {
+            var span = t.Span(label).FontSize(fontSize);
+            if (bold)
+            {
+                span.Bold();
+            }
+        });
+        table.Cell().PaddingVertical(2).Text(t =>
+        {
+            var span = t.Span(":").FontSize(fontSize);
+            if (bold)
+            {
+                span.Bold();
+            }
+        });
+        table.Cell().PaddingVertical(2).Text(t =>
+        {
+            var span = t.Span(value).FontSize(fontSize);
+            if (bold)
+            {
+                span.Bold();
+            }
         });
     }
 

@@ -19,6 +19,11 @@ public sealed record LayoutOption(WeighmentScreenLayout Layout, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record SlipFormatOption(SlipLayout Layout, string Label)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>Site weighing settings (method, tare override, manual/automatic entry), saved as a site override.</summary>
 public sealed partial class WeighingSettingsViewModel : ViewModelBase
 {
@@ -43,8 +48,17 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         new(WeighmentScreenLayout.Standard, "Full screen – direction, sequence, supplier/customer, remarks"),
     ];
 
+    public IReadOnlyList<SlipFormatOption> SlipFormats { get; } =
+    [
+        new(SlipLayout.A4, "Standard A4"),
+        new(SlipLayout.Aligarh, "Aligarh – compact two-column slip"),
+        new(SlipLayout.Thermal80mm, "Thermal 80mm"),
+        new(SlipLayout.Thermal58mm, "Thermal 58mm"),
+    ];
+
     [ObservableProperty] private MethodOption? _method;
     [ObservableProperty] private LayoutOption? _layout;
+    [ObservableProperty] private SlipFormatOption? _slipFormat;
     [ObservableProperty] private string _sourceLabel = string.Empty;
     [ObservableProperty] private string _sourceMenuLabel = string.Empty;
     [ObservableProperty] private bool _allowTareOverride;
@@ -60,6 +74,7 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
         var rules = site.Configuration.Weighment;
         Method = Methods.First(m => m.Method == rules.Method);
         Layout = Layouts.First(l => l.Layout == rules.ScreenLayout);
+        SlipFormat = SlipFormats.FirstOrDefault(s => s.Layout == site.Configuration.Slip.Layout) ?? SlipFormats[0];
         SourceLabel = rules.SourceLabel ?? string.Empty;
         SourceMenuLabel = rules.SourceMenuLabel ?? string.Empty;
         AllowTareOverride = rules.AllowTareOverride;
@@ -105,7 +120,11 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
             {
                 var profile = await config.GetProfileAsync().ConfigureAwait(true);
                 var existing = profile.SiteOverrides.GetValueOrDefault(siteId) ?? new SiteOverride();
-                await config.SetSiteOverrideAsync(siteId, existing with { Weighment = rules }, profile.Revision, "Weighing settings changed").ConfigureAwait(true);
+                var slip = (existing.Slip ?? _site.Configuration.Slip) with
+                {
+                    Layout = SlipFormat?.Layout ?? SlipLayout.A4,
+                };
+                await config.SetSiteOverrideAsync(siteId, existing with { Weighment = rules, Slip = slip }, profile.Revision, "Weighing settings changed").ConfigureAwait(true);
             }).ConfigureAwait(true))
         {
             LastResult = "Weighing settings saved for this site.";

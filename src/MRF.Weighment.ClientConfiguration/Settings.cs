@@ -26,6 +26,7 @@ public enum SlipLayout
     A4 = 0,
     Thermal80mm = 1,
     Thermal58mm = 2,
+    Aligarh = 3,
 }
 
 /// <summary>Slip numbering, content and layout (the client/site slip template).</summary>
