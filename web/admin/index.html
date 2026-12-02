@@ -8,15 +8,28 @@
   :root {
     --bg: #f4f6f9; --card: #fff; --text: #1b2430; --muted: #64707d; --line: #dde3ea;
     --brand: #0f6f4c; --brand-text: #fff; --warn: #b45309; --bad: #b42318; --ok: #0f7b4a;
+    --sidebar: #edf7f2; --sidebar-line: #d4e6dd; --sidebar-hover: #dff0e7;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0; flex: 1; }
-  main { padding: 20px; max-width: 1280px; margin: 0 auto; }
-  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
-  nav button { background: var(--card); border: 1px solid var(--line); color: var(--text); padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  .shell { display: flex; min-height: 100vh; }
+  aside.sidebar { width: 224px; flex: 0 0 224px; background: var(--sidebar); border-right: 1px solid var(--sidebar-line); display: flex; flex-direction: column; padding: 16px 12px; }
+  .brand-box { text-align: center; padding-bottom: 14px; border-bottom: 1px solid var(--sidebar-line); margin-bottom: 12px; }
+  .brand-box img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 6px; }
+  .brand-box .brand-title { font-size: 16px; font-weight: 700; color: var(--text); }
+  .brand-box .brand-badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 6px; background: #dbece3; color: var(--brand); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+  .content-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; flex: 1; color: var(--muted); }
+  header h1 b { color: var(--text); }
+  main { padding: 20px 24px; max-width: 1280px; width: 100%; }
+  nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  nav button { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: var(--text); padding: 9px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 500; }
+  nav button:hover { background: var(--sidebar-hover); }
   nav button.active { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+  .sidebar-foot { padding-top: 12px; border-top: 1px solid var(--sidebar-line); }
+  .sidebar-foot button { width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid #f0c9c6; background: #fff; color: var(--bad); cursor: pointer; font: inherit; font-weight: 600; }
+  .sidebar-foot button:hover { background: #fef2f2; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; overflow-x: auto; }
   .card h2 { margin: 0 0 10px; font-size: 15px; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
@@ -49,7 +62,11 @@
 <body>
 
 <section id="login" class="card">
-  <h2>WeighT360Pro Super Admin</h2>
+  <div style="text-align:center; margin-bottom:12px;">
+    <img src="/product-logo.png" alt="WeighT360Pro" style="width:56px;height:56px;object-fit:contain;margin-bottom:6px;">
+    <h2 style="margin:0;font-size:18px;">WeighT360Pro</h2>
+    <div class="muted" style="font-size:12px;">Super Admin Portal</div>
+  </div>
   <p class="muted">Sign in with a Super Admin account of your Supabase project. Installation (PC) accounts cannot sign in here.</p>
   <label for="url">Supabase project URL</label>
   <input id="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
@@ -63,16 +80,13 @@
   <p class="err" id="loginErr"></p>
 </section>
 
-<div id="app" hidden>
-  <header>
-    <h1>WeighT360Pro · Super Admin</h1>
-    <span class="muted" id="who"></span>
-    <label style="margin:0">Company
-      <select id="clientPick" style="min-width:220px"></select>
-    </label>
-    <button class="secondary" id="signout">Sign out</button>
-  </header>
-  <main>
+<div id="app" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand-box">
+      <img src="/product-logo.png" alt="WeighT360Pro">
+      <div class="brand-title">WeighT360Pro</div>
+      <div class="brand-badge">SUPER ADMIN</div>
+    </div>
     <nav id="tabs">
       <button data-tab="companies" class="active">Companies</button>
       <button data-tab="pcs">PCs</button>
@@ -83,7 +97,20 @@
       <button data-tab="codes">Registration codes</button>
       <button data-tab="conflicts">Sync conflicts</button>
     </nav>
-    <div class="err" id="err"></div>
+    <div class="sidebar-foot">
+      <button id="signout">Sign out</button>
+    </div>
+  </aside>
+  <div class="content-wrap">
+    <header>
+      <h1><b>WeighT360Pro</b> / SUPER ADMIN</h1>
+      <span class="muted" id="who"></span>
+      <label style="margin:0">Company
+        <select id="clientPick" style="min-width:220px"></select>
+      </label>
+    </header>
+    <main>
+      <div class="err" id="err"></div>
 
     <section id="tab-companies" class="card"></section>
     <section id="tab-pcs" class="card" hidden></section>
@@ -196,7 +223,8 @@
     </section>
 
     <section id="tab-conflicts" class="card" hidden></section>
-  </main>
+    </main>
+  </div>
 </div>
 
 <dialog id="dlg"><pre id="dlgBody"></pre><p><button class="secondary" id="dlgClose">Close</button></p></dialog>
@@ -508,11 +536,13 @@
     var heads = table[hi].map(normKey), idx = {};
     def.fields.forEach(function (f) { var key = f[0], found = -1; (def.alias[key] || []).some(function (a) { var j = heads.indexOf(a); if (j >= 0) { found = j; return true; } return false; }); idx[key] = found; });
     if (idx[def.req] < 0) throw new Error('The sheet needs a column for the ' + (entity === 'vehicle' ? 'vehicle number' : 'name') + '. Expected headings like: ' + def.sample[0].join(', ') + '. Found: ' + table[hi].filter(String).join(', '));
+    if (entity === 'vehicle' && idx.type < 0) throw new Error('The sheet needs a Vehicle Type column. Expected headings like: ' + def.sample[0].join(', ') + '. Found: ' + table[hi].filter(String).join(', '));
     if (idx.location >= 0 && idx.location === idx.name) idx.location = -1;
     var out = [];
     table.slice(hi + 1).forEach(function (r) {
       var rec = { entity: entity }, any = false;
       def.fields.forEach(function (f) { var v = idx[f[0]] >= 0 ? String(r[idx[f[0]]] == null ? '' : r[idx[f[0]]]).trim() : ''; if (v) { rec[f[0]] = v; if (f[0] === def.req) any = true; } });
+      if (entity === 'vehicle' && any && !rec.type) throw new Error('Vehicle Type is required for vehicle ' + rec.number + '.');
       if (any) out.push(rec);
     });
     return out;
@@ -563,6 +593,7 @@
       var rec = { entity: $('mEntity').value };
       $('mFields').querySelectorAll('input').forEach(function (i) { if (i.value.trim()) rec[i.dataset.f] = i.value.trim(); });
       if (!rec[ENT[rec.entity].req]) throw new Error('Fill in ' + (rec.entity === 'vehicle' ? 'the vehicle number' : 'the name') + '.');
+      if (rec.entity === 'vehicle' && !rec.type) throw new Error('Fill in the vehicle type.');
       var n = await sendRecords([rec]);
       m.className = 'okt'; m.textContent = 'Sent to ' + n + ' PC(s). They add it at their next sync.';
       $('mFields').querySelectorAll('input').forEach(function (i) { i.value = ''; });

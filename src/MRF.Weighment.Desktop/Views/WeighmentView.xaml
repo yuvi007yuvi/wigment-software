@@ -77,14 +77,14 @@
                 <ComboBox AutomationProperties.Name="Vehicle type" ItemsSource="{Binding VehicleTypes}" SelectedItem="{Binding VehicleTypeFilter}" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding ShowTypeThenVehicle, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleSearch}" />
+                <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE NO." />
                 <ComboBox AutomationProperties.Name="Vehicle" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
-                          IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
+                          DisplayMemberPath="Number" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding VehicleSearchText, UpdateSourceTrigger=PropertyChanged}" StaysOpenOnEdit="True" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleLabel}" />
                 <ComboBox AutomationProperties.Name="Vehicle (two-step)" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
-                          IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Number" StaysOpenOnEdit="True" />
+                          DisplayMemberPath="Number" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding VehicleSearchText, UpdateSourceTrigger=PropertyChanged}" StaysOpenOnEdit="True" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleType}" />

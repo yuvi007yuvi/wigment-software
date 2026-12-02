@@ -120,6 +120,26 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     [ObservableProperty] private bool _canChooseSequence;
     [ObservableProperty] private VehicleTypeSummary? _vehicleTypeFilter;
     [ObservableProperty] private VehicleSummary? _selectedVehicle;
+    [ObservableProperty] private string _vehicleSearchText = string.Empty;
+
+    partial void OnVehicleSearchTextChanged(string value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (SelectedVehicle is not null && (string.Equals(trimmed, SelectedVehicle.Number, StringComparison.OrdinalIgnoreCase) || string.Equals(trimmed, SelectedVehicle.ToString(), StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var matches = string.IsNullOrEmpty(trimmed)
+            ? _allVehicles
+            : _allVehicles.Where(v => v.Number.Contains(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        Vehicles.Clear();
+        foreach (var v in matches)
+        {
+            Vehicles.Add(v);
+        }
+    }
     [ObservableProperty] private string _vehicleNumber = string.Empty;
     [ObservableProperty] private MaterialSummary? _selectedMaterial;
     [ObservableProperty] private PartySummary? _selectedParty;
