@@ -337,7 +337,7 @@
       $('licOk').textContent = 'Licence updated.';
       await loadClients();
       await renderCompanies();
-    } catch (e) { setErr(e); }
+    } catch (e) { $('err').textContent = e.message || String(e); }
   };
 
   async function renderCompanies() {
