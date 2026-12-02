@@ -86,6 +86,7 @@
       <img src="/product-logo.png" alt="WeighT360Pro">
       <div class="brand-title">WeighT360Pro</div>
       <div class="brand-badge">SUPER ADMIN</div>
+      <div class="muted" style="font-size:11px;margin-top:4px;">v0.4.6</div>
     </div>
     <nav id="tabs">
       <button data-tab="companies" class="active">Companies</button>
@@ -350,6 +351,7 @@
       { h: 'Last seen', f: function (c) { return when(c.last_seen_at); } }, { h: 'Conflicts', f: function (c) { return c.open_conflicts > 0 ? pill(c.open_conflicts, 'stale') : '0'; } }
     ], clients, true);
     $('tab-companies').querySelectorAll('tr.click').forEach(function (tr) { tr.onclick = function () { clientId = clients[+tr.dataset.i].client_id; $('clientPick').value = clientId; show('data'); }; });
+    $('licBox').hidden = !clientId;
   }
 
   async function renderPcs() {
