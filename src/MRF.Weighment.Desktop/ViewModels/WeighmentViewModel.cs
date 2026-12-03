@@ -294,6 +294,11 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             {
                 SelectedMaterial = mappedMaterial;
             }
+            else if (SelectedMaterial is null
+                && Materials.FirstOrDefault(m => string.Equals(m.Name, "SOLID WASTE", StringComparison.OrdinalIgnoreCase)) is { } solidWaste)
+            {
+                SelectedMaterial = solidWaste;
+            }
 
             DriverMobile = value.DriverMobile ?? DriverMobile;
         }
@@ -324,6 +329,18 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             SelectedVehicle = _allVehicles.FirstOrDefault(v => v.Number == value.Vehicle);
             VehicleNumber = value.Vehicle;
             DriverName = value.Driver;
+            if (!string.IsNullOrWhiteSpace(value.Material))
+            {
+                SelectedMaterial = Materials.FirstOrDefault(m => string.Equals(m.Name, value.Material, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(value.Source))
+            {
+                SelectedSource = Sources.FirstOrDefault(s => string.Equals(s.Name, value.Source, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(value.Destination))
+            {
+                SelectedDestination = Destinations.FirstOrDefault(d => string.Equals(d.Name, value.Destination, StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         RecalculateSummary();

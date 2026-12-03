@@ -413,11 +413,11 @@
             <Grid>
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20"
                           Visibility="{Binding HasNoPending, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="{services:Tr NoPendingTare}" FontWeight="SemiBold" Foreground="{StaticResource Slate500}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Text="{services:Tr NoPendingTareHelp}" FontSize="11" Foreground="{StaticResource Slate400}" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock Text="No pending vehicles" FontWeight="SemiBold" Foreground="{StaticResource Slate500}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock Text="Save a vehicle with &quot;STEP 1: GROSS&quot; to hold it here until it returns." FontSize="11" Foreground="{StaticResource Slate400}" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
               <ListBox AutomationProperties.Name="Pending tare vehicles" ItemsSource="{Binding OpenWeighments}" SelectedItem="{Binding SelectedOpen}"
-                       BorderThickness="0" Background="Transparent" Margin="8" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                       HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" Margin="8" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <Border Padding="10,8" Margin="0,0,0,6" Background="White" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6">
