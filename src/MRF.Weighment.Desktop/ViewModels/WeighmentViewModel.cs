@@ -333,13 +333,9 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             {
                 SelectedMaterial = Materials.FirstOrDefault(m => string.Equals(m.Name, value.Material, StringComparison.OrdinalIgnoreCase));
             }
-            if (!string.IsNullOrWhiteSpace(value.Source))
+            if (!string.IsNullOrWhiteSpace(value.Party))
             {
-                SelectedSource = Sources.FirstOrDefault(s => string.Equals(s.Name, value.Source, StringComparison.OrdinalIgnoreCase));
-            }
-            if (!string.IsNullOrWhiteSpace(value.Destination))
-            {
-                SelectedDestination = Destinations.FirstOrDefault(d => string.Equals(d.Name, value.Destination, StringComparison.OrdinalIgnoreCase));
+                SelectedSource = Sources.FirstOrDefault(s => string.Equals(s.Name, value.Party, StringComparison.OrdinalIgnoreCase));
             }
         }
 

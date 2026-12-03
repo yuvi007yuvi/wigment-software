@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -87,6 +87,9 @@ public sealed partial class AppUpdateViewModel : ObservableObject
         _timer.Tick += async (_, _) => await CheckAsync().ConfigureAwait(true);
         _timer.Start();
     }
+
+    [RelayCommand]
+    private Task CheckNowAsync() => CheckAsync();
 
     private async Task CheckAsync()
     {

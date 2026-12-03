@@ -216,6 +216,8 @@
                       Padding="8,0" MinHeight="20" FontSize="11" Margin="0,0,12,0" />
             </StackPanel>
             <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="{StaticResource Slate400}" VerticalAlignment="Center" />
+            <Button Command="{Binding CheckNowCommand}" Content="↻ Refresh" ToolTip="Check for app updates"
+                    Padding="8,0" MinHeight="20" FontSize="11" Margin="8,0,0,0" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse DataContext="{Binding Cloud}">
