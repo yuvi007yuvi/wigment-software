@@ -82,7 +82,7 @@
                           DisplayMemberPath="Number" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding VehicleSearchText, UpdateSourceTrigger=PropertyChanged}" StaysOpenOnEdit="True" />
               </StackPanel>
               <StackPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsSimpleTwo, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Style="{StaticResource FieldLabel}" Text="{services:TrUpper VehicleLabel}" />
+                <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE NO." />
                 <ComboBox AutomationProperties.Name="Vehicle (two-step)" ItemsSource="{Binding Vehicles}" SelectedItem="{Binding SelectedVehicle}"
                           DisplayMemberPath="Number" IsEditable="True" IsTextSearchEnabled="False" Text="{Binding VehicleSearchText, UpdateSourceTrigger=PropertyChanged}" StaysOpenOnEdit="True" />
               </StackPanel>

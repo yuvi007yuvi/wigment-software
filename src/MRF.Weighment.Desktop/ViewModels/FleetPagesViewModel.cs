@@ -63,6 +63,8 @@ public sealed partial class VehiclesPageViewModel : ViewModelBase
     public ObservableCollection<VehicleSummary> Items { get; } = [];
 
     public ObservableCollection<VehicleTypeSummary> Types { get; } = [];
+    public ObservableCollection<MaterialSummary> Materials { get; } = [];
+    [ObservableProperty] private MaterialSummary? _defaultMaterial;
 
     [ObservableProperty] private VehicleSummary? _selected;
     [ObservableProperty] private string _number = string.Empty;
@@ -82,12 +84,14 @@ public sealed partial class VehiclesPageViewModel : ViewModelBase
             Replace(Types, await f.ListVehicleTypesAsync(activeOnly: true).ConfigureAwait(true));
             Replace(Items, await f.ListVehiclesAsync(availableHereOnly: false).ConfigureAwait(true));
         }).ConfigureAwait(true);
+        await RunAsync<MasterDataService>(async m => Replace(Materials, await m.ListAvailableMaterialsAsync().ConfigureAwait(true))).ConfigureAwait(true);
     }
 
     partial void OnSelectedChanged(VehicleSummary? value)
     {
         Number = value?.Number ?? string.Empty;
         Type = value is null ? null : Types.FirstOrDefault(t => t.Id == value.VehicleTypeId);
+        DefaultMaterial = value?.DefaultMaterialId is { } mid ? Materials.FirstOrDefault(m => m.Id == mid) : null;
         DriverName = value?.DriverName ?? string.Empty;
         DriverMobile = value?.DriverMobile ?? string.Empty;
         Owner = value?.Owner ?? string.Empty;
@@ -115,7 +119,7 @@ public sealed partial class VehiclesPageViewModel : ViewModelBase
             return;
         }
 
-        var input = new VehicleInput(Number, Type.Id, DriverName, DriverMobile, Owner, tare);
+        var input = new VehicleInput(Number, Type.Id, DriverName, DriverMobile, Owner, tare, DefaultMaterial?.Id);
         var selected = Selected;
         VehicleSummary? saved = null;
         if (await RunAsync<FleetService>(async f => saved = await f.SaveVehicleAsync(selected?.Id, selected?.Revision ?? 0, input).ConfigureAwait(true)).ConfigureAwait(true))

@@ -13,9 +13,7 @@ as $$
 declare
   v_license jsonb;
 begin
-  if not public.w360_is_super_admin() then
-    raise exception 'Super admin required' using errcode = '42501';
-  end if;
+  perform w360.require_superadmin();
 
   v_license := jsonb_build_object(
     'status', coalesce(nullif(trim(p_status), ''), 'active'),
@@ -23,9 +21,12 @@ begin
     'validUntil', p_valid_until
   );
 
-  update public.w360_clients
-     set license = v_license
-   where id = p_client_id;
+  update w360.documents
+     set payload = jsonb_set(payload, '{license}', v_license),
+         seq = nextval(pg_get_serial_sequence('w360.documents', 'seq'))
+   where client_id = p_client_id
+     and entity_type = 'client'
+     and entity_id = p_client_id;
 
   return v_license;
 end;

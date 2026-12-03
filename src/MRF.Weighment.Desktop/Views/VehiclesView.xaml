@@ -31,6 +31,8 @@
         <TextBox AutomationProperties.Name="Vehicle number field" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" IsEnabled="{Binding IsEditing, Converter={StaticResource InverseBool}}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="VEHICLE TYPE" />
         <ComboBox AutomationProperties.Name="Vehicle type field" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="WASTE TYPE / MATERIAL (OPTIONAL)" />
+        <ComboBox AutomationProperties.Name="Waste type field" ItemsSource="{Binding Materials}" SelectedItem="{Binding DefaultMaterial}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="DRIVER NAME" />
         <TextBox AutomationProperties.Name="Driver name field" Text="{Binding DriverName, UpdateSourceTrigger=PropertyChanged}" />
         <TextBlock Style="{StaticResource FieldLabel}" Text="DRIVER MOBILE" />
