@@ -450,7 +450,7 @@ public sealed class SlipRenderer
             col.Item().PaddingTop(18).Row(row =>
             {
                 row.RelativeItem().Text(copyLabel ?? string.Empty).FontSize(8).FontColor(Colors.Grey.Darken1);
-                row.AutoItem().AlignRight().Text("Operator signature").FontSize(10);
+                row.AutoItem().AlignRight().Text("Signature").FontSize(10);
             });
         });
     }
