@@ -362,7 +362,7 @@ public sealed class SlipRenderer
 
     private static void ComposeAligarh(PageDescriptor page, SlipData slip, string? copyLabel)
     {
-        page.Size(PageSizes.A4);
+        page.ContinuousSize(PageSizes.A4.Width);
         page.Margin(14, Unit.Millimetre);
         page.DefaultTextStyle(t => t.FontSize(10));
 
