@@ -408,7 +408,7 @@ public sealed class SlipRenderer
                         c.RelativeColumn();
                     });
 
-                    AligarhRow(table, "Customer Name", slip.PartyName ?? "-");
+                    AligarhRow(table, "Customer Name", slip.Source ?? slip.PartyName ?? "-");
                     AligarhRow(table, "Vehicle Type", slip.VehicleType ?? "-");
                 });
             });
