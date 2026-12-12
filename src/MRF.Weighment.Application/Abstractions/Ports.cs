@@ -221,6 +221,13 @@ public interface ISlipCounterRepository
     Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken);
 }
 
+/// <summary>Deliberate wipe of a site's slips. Bypasses the append-only guards, so only the reset use case may call it.</summary>
+public interface ISlipResetStore
+{
+    /// <summary>Deletes every weighment, slip print, slip counter and queued upload for the site. Returns the weighments removed.</summary>
+    Task<int> DeleteAllSlipsAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+}
+
 public enum PasswordVerification
 {
     Failed = 0,

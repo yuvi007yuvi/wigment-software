@@ -96,6 +96,34 @@ public class SlipServiceTests
     }
 
     [Fact]
+    public async Task Delete_all_slips_clears_them_and_restarts_plain_numbering_at_1()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        var identity = await h.ProvisionAsync();
+        await h.SignInAsync(LocalDbHarness.AdminUsername, LocalDbHarness.AdminPassword);
+        var first = await CompletedAsync(h);
+        await RecordAsync(h, first.Id, 1);
+
+        var removed = await h.RunAsync<SlipResetService, int>(s => s.DeleteAllAndRestartAsync(identity.SiteId));
+        Assert.Equal(1, removed);
+
+        await h.RunAsync<WeighmentDbContext>(async db =>
+        {
+            Assert.Empty(await db.WeighmentTransactions.ToListAsync());
+            Assert.Empty(await db.SlipPrints.ToListAsync());
+            Assert.Empty(await db.SlipCounters.ToListAsync());
+            Assert.Equal(0, await db.SyncOutbox.CountAsync(o => o.EntityType == SlipService.EntityType));
+        });
+
+        var next = await CompletedAsync(h);
+        Assert.Equal("1", next.SlipNumber);
+
+        // The append-only protection is back in force.
+        await h.RunAsync<WeighmentDbContext>(db =>
+            Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync("DELETE FROM weighment_transactions")));
+    }
+
+    [Fact]
     public async Task Operator_can_print_the_original_but_not_a_reprint()
     {
         await using var h = await LocalDbHarness.CreateAsync();

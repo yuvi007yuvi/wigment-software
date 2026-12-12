@@ -27,6 +27,7 @@ public sealed class LocalRepositories :
     IConfigurationRepository,
     IMasterRepository,
     ISlipPrintRepository,
+    ISlipResetStore,
     IInstallationIdentityStore,
     IAuditLog,
     ISyncOutbox,
@@ -160,6 +161,33 @@ public sealed class LocalRepositories :
         _db.SlipPrints.CountAsync(p => p.ClientId == clientId && p.WeighmentId == weighmentId, cancellationToken);
 
     public void Add(SlipPrint print) => _db.SlipPrints.Add(print);
+
+    // Slip reset (set-based deletes skip the change tracker and its append-only guards)
+    public async Task<int> DeleteAllSlipsAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var weighmentIds = _db.WeighmentTransactions.Where(t => t.ClientId == clientId && t.SiteId == siteId).Select(t => t.Id);
+        var printIds = _db.SlipPrints.Where(p => weighmentIds.Contains(p.WeighmentId)).Select(p => p.Id);
+
+        await _db.SyncOutbox
+            .Where(o => o.ClientId == clientId && ((o.EntityType == "weighment_transaction" && weighmentIds.Contains(o.EntityId)) || (o.EntityType == "slip_print" && printIds.Contains(o.EntityId))))
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+
+        // The append-only triggers are lifted only inside this transaction and recreated before commit.
+        await _db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS trg_slip_prints_no_delete", cancellationToken).ConfigureAwait(false);
+        await _db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS trg_weighment_transactions_no_delete", cancellationToken).ConfigureAwait(false);
+        await _db.SlipPrints.Where(p => weighmentIds.Contains(p.WeighmentId)).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        var removed = await _db.WeighmentTransactions.Where(t => t.ClientId == clientId && t.SiteId == siteId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await _db.SlipCounters.Where(c => c.SiteId == siteId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await _db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER IF NOT EXISTS trg_slip_prints_no_delete BEFORE DELETE ON slip_prints BEGIN SELECT RAISE(ABORT, 'slip_prints is append-only'); END;",
+            cancellationToken).ConfigureAwait(false);
+        await _db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER IF NOT EXISTS trg_weighment_transactions_no_delete BEFORE DELETE ON weighment_transactions BEGIN SELECT RAISE(ABORT, 'weighment transactions cannot be deleted'); END;",
+            cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return removed;
+    }
 
     // Slip counters
     public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)

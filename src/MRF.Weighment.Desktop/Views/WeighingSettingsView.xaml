@@ -21,6 +21,9 @@
       <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
       <TextBlock Style="{StaticResource SuccessText}" Text="{Binding LastResult}" />
       <Button Style="{StaticResource PrimaryButton}" Content="Save settings" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding SaveCommand}" />
+      <Separator Margin="0,18,0,10" />
+      <TextBlock Style="{StaticResource FieldLabel}" Text="SLIP NUMBER" />
+      <Button Content="Delete all slips and restart numbering from 1" HorizontalAlignment="Left" Command="{Binding DeleteAllSlipsCommand}" Foreground="#B71C1C" />
     </StackPanel>
   </Border>
 </UserControl>

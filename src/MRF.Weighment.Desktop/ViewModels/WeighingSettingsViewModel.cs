@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using System.Windows;
 using MRF.Weighment.Application.Configuration;
+using MRF.Weighment.Application.Printing;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Domain.Configuration;
@@ -128,6 +130,35 @@ public sealed partial class WeighingSettingsViewModel : ViewModelBase
             }).ConfigureAwait(true))
         {
             LastResult = "Weighing settings saved for this site.";
+            Saved?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Deletes every slip of this site and restarts numbering at plain 1. Asks first; cannot be undone.</summary>
+    [RelayCommand]
+    private async Task DeleteAllSlipsAsync()
+    {
+        LastResult = null;
+        if (_site is null)
+        {
+            return;
+        }
+
+        if (MessageBox.Show(
+                "Delete ALL slips (every weighment and print record) of this site and start the slip number again from 1?\n\nThis cannot be undone. Slip numbers will be plain numbers (1, 2, 3 …) with no prefix.",
+                "Delete all slips",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Warning,
+                MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        {
+            return;
+        }
+
+        var siteId = _site.Site.Id;
+        var removed = 0;
+        if (await RunAsync<SlipResetService>(async s => removed = await s.DeleteAllAndRestartAsync(siteId).ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            LastResult = $"Deleted {removed} slip(s). The next slip number is 1.";
             Saved?.Invoke(this, EventArgs.Empty);
         }
     }
