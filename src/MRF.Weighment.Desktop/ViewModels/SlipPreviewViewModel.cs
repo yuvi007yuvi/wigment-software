@@ -68,6 +68,9 @@ public sealed partial class SlipPreviewViewModel : ViewModelBase
 
     public bool IsThermal => Slip is not null && SlipRenderer.IsThermal(Slip.Template.Layout);
 
+    /// <summary>Slips whose page height follows the content (roll or Aligarh continuous form).</summary>
+    public bool IsContinuous => Slip is not null && (IsThermal || Slip.Template.Layout == MRF.Weighment.ClientConfiguration.SlipLayout.Aligarh);
+
     public string SuggestedFileName => Slip is null ? "slip.pdf" : string.Concat(Slip.SlipNumber.Split(Path.GetInvalidFileNameChars())) + ".pdf";
 
     /// <summary>Records the print. Returns false (with the reason shown) if it may not be printed now.</summary>

@@ -36,7 +36,7 @@ public partial class SlipPreviewWindow : Window
 
         try
         {
-            var document = BuildDocument(dialog, _viewModel.RenderForPrinter(), _viewModel.IsThermal);
+            var document = BuildDocument(dialog, _viewModel.RenderForPrinter(), _viewModel.IsContinuous);
             dialog.PrintDocument(document.DocumentPaginator, Title);
             await _viewModel.AfterOutputAsync($"Sent to {printer}.").ConfigureAwait(true);
         }
