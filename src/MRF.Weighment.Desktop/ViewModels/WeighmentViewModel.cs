@@ -156,9 +156,12 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     /// <summary>Raised after the shortcut changed the site's manual-entry rule, so other screens reload it.</summary>
     public event EventHandler? RulesChanged;
 
+    /// <summary>Set by the shortcut so the screen stays in manual mode after it reloads the saved rule.</summary>
+    private bool _manualRequested;
+
     /// <summary>
     /// Shortcut (Ctrl+Shift+M) that really turns manual weight entry on or off for this site. The site rule is
-    /// what the weighing service enforces, so the rule itself is saved Any user who may enter manual weights can use it.
+    /// what the weighing service enforces, so the rule itself is saved. Any user who may enter manual weights can use it.
     /// </summary>
     [RelayCommand]
     private async Task ToggleManualEntryAsync()
@@ -168,7 +171,16 @@ public sealed partial class WeighmentViewModel : ViewModelBase
             return;
         }
 
-        var enable = !_rules.ManualEntryAllowed;
+        // Pressing it while typing weights returns to the indicator; otherwise it switches to typing weights.
+        var enable = !ManualMode;
+        _manualRequested = enable;
+        if (_rules.ManualEntryAllowed == enable)
+        {
+            // The site rule already matches: only the screen mode changes.
+            ManualMode = enable && ManualEntryAllowed;
+            return;
+        }
+
         var siteId = site.Site.Id;
         var rules = _rules with { ManualEntryAllowed = enable };
         if (!await RunAsync<Application.Configuration.ConfigurationService>(async config =>
@@ -176,6 +188,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
                 await config.SetSiteManualEntryAsync(siteId, enable).ConfigureAwait(true);
             }).ConfigureAwait(true))
         {
+            _manualRequested = !enable;
             return;
         }
 
@@ -184,6 +197,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         ManualMode = ManualEntryAllowed;
         RulesChanged?.Invoke(this, EventArgs.Empty);
     }
+
     [ObservableProperty] private bool _automaticCaptureAllowed;
     [ObservableProperty] private bool _canOverrideTare;
 
@@ -255,7 +269,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
         AutomaticCaptureAllowed = _rules.AutomaticCaptureAllowed
             && site.Configuration.Hardware.Connection != IndicatorConnection.None
             && p.Contains(Permission.CaptureAutomaticWeight);
-        ManualMode = !AutomaticCaptureAllowed && ManualEntryAllowed;
+        ManualMode = ManualEntryAllowed && (!AutomaticCaptureAllowed || _manualRequested);
 
         Directions.Clear();
         if (_rules.InwardEnabled)
