@@ -31,6 +31,8 @@ public sealed partial class SlipPreviewViewModel : ViewModelBase
 
     public SlipData? Slip { get; private set; }
 
+    public Guid WeighmentId => _weighmentId;
+
     [ObservableProperty] private string _title = "Slip preview";
     [ObservableProperty] private string _printStatus = string.Empty;
     [ObservableProperty] private string? _lastResult;
