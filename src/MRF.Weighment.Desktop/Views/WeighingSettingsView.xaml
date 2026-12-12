@@ -1,7 +1,8 @@
 <UserControl x:Class="MRF.Weighment.Desktop.Views.WeighingSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Border Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left" Width="560">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Border Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left" Width="560" Margin="0,0,0,24">
     <StackPanel>
       <TextBlock Style="{StaticResource CardTitle}" Text="Weighing settings (this site)" />
       <Button Content="Use the WSMS look (two-step screen, Customer Name)" Command="{Binding UseWsmsLookCommand}" HorizontalAlignment="Left" Margin="0,0,0,6" />
@@ -26,4 +27,5 @@
       <Button Content="Delete all slips and restart numbering from 1" HorizontalAlignment="Left" Command="{Binding DeleteAllSlipsCommand}" Foreground="#B71C1C" />
     </StackPanel>
   </Border>
+  </ScrollViewer>
 </UserControl>
