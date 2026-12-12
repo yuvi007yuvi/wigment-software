@@ -595,9 +595,16 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     [RelayCommand]
     private async Task PrintLastSlipAsync()
     {
-        if (LastCompletedId is { } id && await _slips.ShowAsync(id).ConfigureAwait(true) is { } error)
+        if (LastCompletedId is { } id)
         {
-            ErrorMessage = error;
+            if (await _slips.ShowAsync(id).ConfigureAwait(true) is { } error)
+            {
+                ErrorMessage = error;
+            }
+            else
+            {
+                LastResult = _slips.LastSentMessage;
+            }
         }
     }
 

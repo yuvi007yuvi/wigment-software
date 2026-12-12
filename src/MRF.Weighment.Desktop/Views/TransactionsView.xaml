@@ -25,6 +25,7 @@
 
     <StackPanel DockPanel.Dock="Top">
       <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+      <TextBlock Style="{StaticResource SuccessText}" Text="{Binding PrintStatus}" />
       <TextBlock Margin="0,8,0,4" FontWeight="SemiBold" Text="{Binding Summary}" />
     </StackPanel>
 

@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Markup;
 using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Desktop.ViewModels;
+using MRF.Weighment.Desktop.Views;
 using MRF.Weighment.Domain.Slips;
 using Serilog;
 
@@ -23,15 +24,30 @@ public sealed class SlipPreviewLauncher
         _services = services;
     }
 
-    /// <summary>Returns an error message if the slip cannot be printed, otherwise null.</summary>
+    /// <summary>
+    /// Opens the slip preview (sized to fit the screen). Returns an error message if the slip cannot be shown,
+    /// otherwise null; <see cref="LastSentMessage"/> is set when the slip was printed from the preview.
+    /// </summary>
     public async Task<string?> ShowAsync(Guid weighmentId)
     {
+        LastSentMessage = null;
         var viewModel = _services.GetRequiredService<SlipPreviewViewModel>();
         if (!await viewModel.LoadAsync(weighmentId).ConfigureAwait(true))
         {
             return viewModel.ErrorMessage;
         }
 
+        var window = new SlipPreviewWindow(viewModel, PrintAsync) { Owner = System.Windows.Application.Current.MainWindow };
+        window.ShowDialog();
+        return null;
+    }
+
+    /// <summary>Text for the screen after a slip was sent to the printer.</summary>
+    public string? LastSentMessage { get; private set; }
+
+    /// <summary>Records the print and sends the slip straight to the default printer. Returns an error message, or null.</summary>
+    private async Task<string?> PrintAsync(SlipPreviewViewModel viewModel)
+    {
         PrintQueue queue;
         try
         {
@@ -52,15 +68,31 @@ public sealed class SlipPreviewLauncher
 
         try
         {
+            Log.Information("Printing {Slip} to {Printer} (continuous: {Continuous})", viewModel.Title, queue.FullName, viewModel.IsContinuous);
+            var sent = false;
             if (viewModel.IsContinuous)
             {
-                PrintContinuous(queue.FullName, viewModel.Title, viewModel.RenderPngForPrinter());
-                return null;
+                try
+                {
+                    PrintContinuous(queue.FullName, viewModel.Title, viewModel.RenderPngForPrinter());
+                    sent = true;
+                }
+#pragma warning disable CA1031 // The custom-size path failed: fall back to the standard path rather than print nothing.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    Log.Warning(ex, "Continuous slip print failed; trying the standard print path");
+                }
             }
 
-            var dialog = new PrintDialog { PrintQueue = queue };
-            var document = BuildDocument(dialog, viewModel.RenderForPrinter(), viewModel.IsContinuous);
-            dialog.PrintDocument(document.DocumentPaginator, viewModel.Title);
+            if (!sent)
+            {
+                var dialog = new PrintDialog { PrintQueue = queue };
+                var document = BuildDocument(dialog, viewModel.RenderForPrinter(), viewModel.IsContinuous);
+                dialog.PrintDocument(document.DocumentPaginator, viewModel.Title);
+            }
+
+            LastSentMessage = $"{viewModel.Title} sent to {queue.FullName}.";
             return null;
         }
 #pragma warning disable CA1031 // Printer/driver failures must be reported, not crash the app.
@@ -68,7 +100,8 @@ public sealed class SlipPreviewLauncher
 #pragma warning restore CA1031
         {
             Log.Error(ex, "Printing slip failed");
-            return "Printing failed: " + ex.Message + " The print was recorded; reprint as a duplicate.";
+            await viewModel.ReloadAsync().ConfigureAwait(true);
+            return "Printing failed: " + ex.Message + " The print was recorded; the next print is a duplicate.";
         }
     }
 

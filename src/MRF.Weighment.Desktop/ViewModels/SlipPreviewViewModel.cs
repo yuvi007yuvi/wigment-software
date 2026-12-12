@@ -96,6 +96,12 @@ public sealed partial class SlipPreviewViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>Reloads the slip (a failed print is still recorded, so the next print is a duplicate).</summary>
+    public Task<bool> ReloadAsync() => LoadAsync(_weighmentId);
+
+    /// <summary>Shows an error from the print step in the preview window.</summary>
+    public void ShowError(string message) => ErrorMessage = message;
+
     public Task AfterOutputAsync(string message)
     {
         // Reload: any further output from this window is now a duplicate.

@@ -28,6 +28,7 @@ public sealed partial class TransactionsViewModel : ViewModelBase
     }
 
     [ObservableProperty] private WeighmentRow? _selectedRow;
+    [ObservableProperty] private string? _printStatus;
 
     [RelayCommand]
     private async Task PrintSelectedSlipAsync()
@@ -39,9 +40,14 @@ public sealed partial class TransactionsViewModel : ViewModelBase
             return;
         }
 
+        PrintStatus = null;
         if (await _slips.ShowAsync(SelectedRow.Item.Id).ConfigureAwait(true) is { } error)
         {
             ErrorMessage = error;
+        }
+        else
+        {
+            PrintStatus = _slips.LastSentMessage;
         }
     }
 
