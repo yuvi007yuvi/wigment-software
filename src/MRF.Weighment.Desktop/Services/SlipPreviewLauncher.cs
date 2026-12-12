@@ -1,10 +1,19 @@
+using System.Printing;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Markup;
 using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Desktop.ViewModels;
-using MRF.Weighment.Desktop.Views;
+using MRF.Weighment.Domain.Slips;
+using Serilog;
 
 namespace MRF.Weighment.Desktop.Services;
 
-/// <summary>Opens the slip preview for a weighment as a dialog owned by the main window.</summary>
+/// <summary>
+/// Prints the slip for a weighment straight to the Windows default printer: no preview window
+/// and no print dialog. Every print is recorded BEFORE output, so the next one is a duplicate
+/// even if the printer then fails (the conservative direction for a weighment slip).
+/// </summary>
 public sealed class SlipPreviewLauncher
 {
     private readonly IServiceProvider _services;
@@ -14,7 +23,7 @@ public sealed class SlipPreviewLauncher
         _services = services;
     }
 
-    /// <summary>Returns an error message if the slip cannot be previewed, otherwise null.</summary>
+    /// <summary>Returns an error message if the slip cannot be printed, otherwise null.</summary>
     public async Task<string?> ShowAsync(Guid weighmentId)
     {
         var viewModel = _services.GetRequiredService<SlipPreviewViewModel>();
@@ -23,8 +32,95 @@ public sealed class SlipPreviewLauncher
             return viewModel.ErrorMessage;
         }
 
-        var window = new SlipPreviewWindow(viewModel) { Owner = System.Windows.Application.Current.MainWindow };
-        window.ShowDialog();
-        return null;
+        PrintQueue queue;
+        try
+        {
+            queue = LocalPrintServer.GetDefaultPrintQueue();
+        }
+#pragma warning disable CA1031 // No default printer / spooler problems must be reported, not crash the app.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Log.Error(ex, "No default printer");
+            return "No default printer is set. Set the slip printer as the Windows default printer and try again.";
+        }
+
+        if (!await viewModel.RecordAsync(SlipOutput.Printer, queue.FullName).ConfigureAwait(true))
+        {
+            return viewModel.ErrorMessage;
+        }
+
+        try
+        {
+            var dialog = new PrintDialog { PrintQueue = queue };
+            var document = BuildDocument(dialog, viewModel.RenderForPrinter(), viewModel.IsContinuous);
+            dialog.PrintDocument(document.DocumentPaginator, viewModel.Title);
+            return null;
+        }
+#pragma warning disable CA1031 // Printer/driver failures must be reported, not crash the app.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Log.Error(ex, "Printing slip failed");
+            return "Printing failed: " + ex.Message + " The print was recorded; reprint as a duplicate.";
+        }
+    }
+
+    /// <summary>
+    /// Drivers feed paper by the paper size in the print ticket, not by the XPS page height, so a
+    /// slip printed on a full-page form feeds a whole page. Ask for a custom form as tall as the slip.
+    /// </summary>
+    private static void ApplySlipPaperSize(PrintDialog dialog, double contentWidth, double contentHeight)
+    {
+        try
+        {
+            var ticket = dialog.PrintTicket ?? dialog.PrintQueue?.UserPrintTicket;
+            if (ticket is null)
+            {
+                return;
+            }
+
+            var paperWidth = Math.Max(ticket.PageMediaSize?.Width ?? contentWidth, contentWidth);
+            var paperHeight = contentHeight + (paperWidth - contentWidth);
+            ticket.PageMediaSize = new PageMediaSize(PageMediaSizeName.Unknown, paperWidth, paperHeight);
+            var merged = dialog.PrintQueue?.MergeAndValidatePrintTicket(dialog.PrintQueue.UserPrintTicket, ticket);
+            if (merged?.ValidatedPrintTicket is { } validated)
+            {
+                Log.Information("Slip paper size requested {W}x{H}, driver gave {VW}x{VH}", paperWidth, paperHeight, validated.PageMediaSize?.Width, validated.PageMediaSize?.Height);
+                dialog.PrintTicket = validated;
+            }
+        }
+#pragma warning disable CA1031 // A driver that rejects a custom size must not block printing.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Log.Warning(ex, "Could not set custom slip paper size");
+        }
+    }
+
+    /// <summary>
+    /// One fixed page per rendered image. A4 fills the printable area; continuous slips are scaled
+    /// to the paper width and given their natural height.
+    /// </summary>
+    private static FixedDocument BuildDocument(PrintDialog dialog, IReadOnlyList<System.Windows.Media.Imaging.BitmapImage> pages, bool continuous)
+    {
+        var width = dialog.PrintableAreaWidth;
+        if (continuous && pages.Count > 0)
+        {
+            ApplySlipPaperSize(dialog, width, width * pages[0].PixelHeight / pages[0].PixelWidth);
+        }
+
+        var document = new FixedDocument();
+        foreach (var bitmap in pages)
+        {
+            var height = continuous ? width * bitmap.PixelHeight / bitmap.PixelWidth : dialog.PrintableAreaHeight;
+            var page = new FixedPage { Width = width, Height = height };
+            page.Children.Add(new Image { Source = bitmap, Width = width, Height = height, Stretch = System.Windows.Media.Stretch.Uniform });
+            var content = new PageContent();
+            ((IAddChild)content).AddChild(page);
+            document.Pages.Add(content);
+        }
+
+        return document;
     }
 }
