@@ -363,12 +363,13 @@ public sealed class SlipRenderer
     private static void ComposeAligarh(PageDescriptor page, SlipData slip, string? copyLabel)
     {
         page.ContinuousSize(PageSizes.A4.Width);
-        page.Margin(14, Unit.Millimetre);
+        page.MarginHorizontal(10, Unit.Millimetre);
+        page.MarginVertical(4, Unit.Millimetre);
         page.DefaultTextStyle(t => t.FontSize(10));
 
         page.Content().Column(col =>
         {
-            col.Spacing(8);
+            col.Spacing(2);
 
             // Dot-matrix printers turn a grey watermark into scattered dots: use a clear black banner instead.
             if (slip.Watermark is { } banner)
@@ -381,7 +382,7 @@ public sealed class SlipRenderer
             col.Item().AlignCenter().Text("Sasni Gate Mathura Road Aligarh").FontSize(10).Bold();
 
             // Slip & vehicle details (two columns)
-            col.Item().PaddingTop(4).Row(row =>
+            col.Item().PaddingTop(2).Row(row =>
             {
                 row.RelativeItem().Table(table =>
                 {
@@ -414,7 +415,7 @@ public sealed class SlipRenderer
             });
 
             // Weights & timestamps (two columns)
-            col.Item().PaddingTop(8).Row(row =>
+            col.Item().PaddingTop(4).Row(row =>
             {
                 row.RelativeItem().Table(table =>
                 {
@@ -447,7 +448,7 @@ public sealed class SlipRenderer
             });
 
             // Footer: optional copy label on left, Operator signature on right
-            col.Item().PaddingTop(18).Row(row =>
+            col.Item().PaddingTop(10).Row(row =>
             {
                 row.RelativeItem().Text(copyLabel ?? string.Empty).FontSize(8).FontColor(Colors.Grey.Darken1);
                 row.AutoItem().AlignRight().Text("Signature").FontSize(10);
@@ -457,7 +458,7 @@ public sealed class SlipRenderer
 
     private static void AligarhRow(TableDescriptor table, string label, string value, bool bold = false, float fontSize = 10)
     {
-        table.Cell().PaddingVertical(2).Text(t =>
+        table.Cell().PaddingVertical(1).Text(t =>
         {
             var span = t.Span(label).FontSize(fontSize);
             if (bold)
@@ -465,7 +466,7 @@ public sealed class SlipRenderer
                 span.Bold();
             }
         });
-        table.Cell().PaddingVertical(2).Text(t =>
+        table.Cell().PaddingVertical(1).Text(t =>
         {
             var span = t.Span(":").FontSize(fontSize);
             if (bold)
@@ -473,7 +474,7 @@ public sealed class SlipRenderer
                 span.Bold();
             }
         });
-        table.Cell().PaddingVertical(2).Text(t =>
+        table.Cell().PaddingVertical(1).Text(t =>
         {
             var span = t.Span(value).FontSize(fontSize);
             if (bold)
