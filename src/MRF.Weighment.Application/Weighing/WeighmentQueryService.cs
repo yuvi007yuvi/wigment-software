@@ -64,7 +64,8 @@ public sealed class WeighmentQueryService
     private bool CanSee(WeighmentListItem item)
     {
         var p = _session.Permissions;
-        if (p.Contains(Permission.ViewSiteTransactions))
+        // Every role that may open Slip History sees all of the site's slips, not just its own.
+        if (p.Contains(Permission.ViewSiteTransactions) || p.Contains(Permission.ViewOwnTransactions))
         {
             return true;
         }
@@ -74,19 +75,14 @@ public sealed class WeighmentQueryService
             return true;
         }
 
-        return p.Contains(Permission.ViewOwnTransactions) && item.CreatedByUserId == _session.UserId;
+        return false;
     }
 
     private bool RequireHistoryAccess()
     {
-        if (_session.Permissions.Contains(Permission.ViewSiteTransactions))
+        if (_session.Permissions.Contains(Permission.ViewSiteTransactions) || _session.Permissions.Contains(Permission.ViewOwnTransactions))
         {
             return false;
-        }
-
-        if (_session.Permissions.Contains(Permission.ViewOwnTransactions))
-        {
-            return true;
         }
 
         throw new AccessDeniedException(Permission.ViewOwnTransactions);

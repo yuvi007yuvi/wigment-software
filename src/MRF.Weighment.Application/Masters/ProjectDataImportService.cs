@@ -107,7 +107,9 @@ public sealed class ProjectDataImportService
 
             try
             {
-                var normalized = Domain.Weighing.VehicleNumber.Parse(raw).Value;
+                // "UP81AG1658 (CH-5625)": the plate is the registration number, the bracketed fleet code is kept as a note.
+                var (plate, fleetCode) = SplitFleetCode(raw);
+                var normalized = Domain.Weighing.VehicleNumber.Parse(plate).Value;
                 if (existing.Contains(normalized))
                 {
                     run.Skipped++;
@@ -117,7 +119,7 @@ public sealed class ProjectDataImportService
                 var typeName = row.Get(type);
                 var vehicleType = await ResolveTypeAsync(types, usedTypeCodes, typeName.Length == 0 ? "General" : typeName, ct).ConfigureAwait(false);
                 var tareKg = ParseKg(row.Get(tare));
-                await _fleet.SaveVehicleAsync(null, 0, new VehicleInput(raw, vehicleType.Id, NullIfBlank(row.Get(driver)), NullIfBlank(row.Get(mobile)), NullIfBlank(row.Get(owner)), tareKg), ct).ConfigureAwait(false);
+                await _fleet.SaveVehicleAsync(null, 0, new VehicleInput(plate, vehicleType.Id, NullIfBlank(row.Get(driver)), NullIfBlank(row.Get(mobile)), NullIfBlank(row.Get(owner)) ?? fleetCode, tareKg), ct).ConfigureAwait(false);
                 existing.Add(normalized);
                 run.Added++;
             }
@@ -126,6 +128,24 @@ public sealed class ProjectDataImportService
                 run.Fail(row.Line, ex.Message);
             }
         }
+    }
+
+    /// <summary>Splits "UP81AG1658 (CH-5625)" into the plate and the bracketed code; a number without brackets is returned as is.</summary>
+    internal static (string Plate, string? FleetCode) SplitFleetCode(string raw)
+    {
+        var open = raw.IndexOf('(', StringComparison.Ordinal);
+        var close = raw.LastIndexOf(')');
+        if (open > 0 && close > open)
+        {
+            var plate = raw[..open].Trim();
+            var code = raw[(open + 1)..close].Trim();
+            if (plate.Length > 0)
+            {
+                return (plate, code.Length == 0 ? null : code);
+            }
+        }
+
+        return (raw, null);
     }
 
     private async Task ImportWasteTypesAsync(Table t, Run run, CancellationToken ct)

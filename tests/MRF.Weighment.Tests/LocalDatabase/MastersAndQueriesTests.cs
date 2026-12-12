@@ -141,7 +141,7 @@ public class MastersAndQueriesTests
     }
 
     [Fact]
-    public async Task Operators_see_all_open_weighments_but_only_their_own_history()
+    public async Task Operators_see_all_open_weighments_and_the_whole_site_history()
     {
         await using var h = await LocalDbHarness.CreateAsync();
         await h.ProvisionAndSignInAsync();
@@ -162,10 +162,10 @@ public class MastersAndQueriesTests
         await h.RunAsync<WeighmentService, WeighmentSummary>(s =>
             s.CompleteAsync(new CompleteWeighmentCommand(theirs.Id, theirs.Revision, new CapturedWeight(3_000m, WeightCaptureMode.Manual, false))));
 
-        // History: only weighments op1 created.
+        // History: every role sees all of the site's slips, including ones another operator started.
         var history = await h.RunAsync<WeighmentQueryService, IReadOnlyList<WeighmentListItem>>(q => q.ListAsync(new WeighmentFilter()));
-        Assert.Equal([mine.Id], history.Select(x => x.Id));
-        await Assert.ThrowsAsync<NotFoundException>(() => h.RunAsync<WeighmentQueryService, WeighmentListItem>(q => q.GetAsync(theirs.Id)));
+        Assert.Equal(2, history.Count);
+        Assert.Equal(theirs.Id, (await h.RunAsync<WeighmentQueryService, WeighmentListItem>(q => q.GetAsync(theirs.Id))).Id);
 
         // Admin (site view) sees both.
         await h.SignInAsync(LocalDbHarness.AdminUsername, LocalDbHarness.AdminPassword);

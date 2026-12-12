@@ -74,6 +74,23 @@ public class ProjectDataImportTests
     }
 
     [Fact]
+    public async Task Vehicles_with_a_bracketed_fleet_code_are_imported_by_their_plate()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var rows = Csv("Vehicle No\nUP81AG1658 (CH-5625)\nUP81AG1659 (CH-5622)\nUP81AG1658 (CH-5625)\n");
+
+        var result = await h.RunAsync<ProjectDataImportService, ImportResult>(s => s.ImportAsync(ImportKind.Vehicles, rows));
+
+        Assert.Equal(2, result.Added);
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal(0, result.Failed);
+        var vehicles = await h.RunAsync<FleetService, IReadOnlyList<VehicleSummary>>(f => f.ListVehiclesAsync(false));
+        Assert.Equal(["UP81AG1658", "UP81AG1659"], vehicles.Select(v => v.Number));
+        Assert.Equal("CH-5625", vehicles[0].Owner);
+    }
+
+    [Fact]
     public async Task Waste_types_sources_and_destinations_generate_codes_and_honour_one_default()
     {
         await using var h = await LocalDbHarness.CreateAsync();
