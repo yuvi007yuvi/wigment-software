@@ -366,15 +366,15 @@ public sealed class SlipRenderer
         page.Margin(14, Unit.Millimetre);
         page.DefaultTextStyle(t => t.FontSize(10));
 
-        if (slip.Watermark is { } watermark)
-        {
-            page.Background().AlignCenter().AlignMiddle().Rotate(-35)
-                .Text(watermark).FontSize(90).Bold().FontColor(Colors.Grey.Lighten2);
-        }
-
         page.Content().Column(col =>
         {
             col.Spacing(8);
+
+            // Dot-matrix printers turn a grey watermark into scattered dots: use a clear black banner instead.
+            if (slip.Watermark is { } banner)
+            {
+                col.Item().AlignCenter().Text($"*** {banner} ***").Bold().FontSize(12);
+            }
 
             // Centered company header
             col.Item().AlignCenter().Text("ECOSTAN INFRA PVT. LTD.").FontSize(16).Bold();
