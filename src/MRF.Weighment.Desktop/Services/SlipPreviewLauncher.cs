@@ -52,6 +52,12 @@ public sealed class SlipPreviewLauncher
 
         try
         {
+            if (viewModel.IsContinuous)
+            {
+                PrintContinuous(queue.FullName, viewModel.Title, viewModel.RenderPngForPrinter());
+                return null;
+            }
+
             var dialog = new PrintDialog { PrintQueue = queue };
             var document = BuildDocument(dialog, viewModel.RenderForPrinter(), viewModel.IsContinuous);
             dialog.PrintDocument(document.DocumentPaginator, viewModel.Title);
@@ -63,6 +69,55 @@ public sealed class SlipPreviewLauncher
         {
             Log.Error(ex, "Printing slip failed");
             return "Printing failed: " + ex.Message + " The print was recorded; reprint as a duplicate.";
+        }
+    }
+
+    /// <summary>
+    /// Continuous slips (Aligarh, thermal) go through GDI with a custom paper size exactly as tall as the
+    /// slip, set on every print. Dot-matrix drivers feed by that paper height, so the paper stops right
+    /// after the slip instead of feeding a whole A4/Letter page.
+    /// </summary>
+    private static void PrintContinuous(string printerName, string documentName, IReadOnlyList<byte[]> pngPages)
+    {
+        var images = pngPages.Select(png => System.Drawing.Image.FromStream(new System.IO.MemoryStream(png))).ToList();
+        try
+        {
+            var index = 0;
+            using var document = new System.Drawing.Printing.PrintDocument { DocumentName = documentName, PrinterSettings = { PrinterName = printerName } };
+            document.OriginAtMargins = false;
+            document.DefaultPageSettings.Margins = new System.Drawing.Printing.Margins(0, 0, 0, 0);
+            var paperWidth = document.DefaultPageSettings.PaperSize.Width; // 1/100 inch, as the driver reports it
+
+            document.QueryPageSettings += (_, e) =>
+            {
+                // Printable width of the driver's paper; the slip is scaled to it and the paper made as tall as the slip.
+                var printable = e.PageSettings.PrintableArea;
+                var drawWidth = printable.Width > 0 ? printable.Width : paperWidth;
+                var image = images[index];
+                var slipHeight = drawWidth * image.Height / image.Width;
+                var paperHeight = (int)Math.Ceiling(slipHeight + (2 * e.PageSettings.HardMarginY) + 4);
+                e.PageSettings.PaperSize = new System.Drawing.Printing.PaperSize("Slip", paperWidth, paperHeight);
+                e.PageSettings.Margins = new System.Drawing.Printing.Margins(0, 0, 0, 0);
+            };
+
+            document.PrintPage += (_, e) =>
+            {
+                var image = images[index];
+                var drawWidth = e.PageSettings.PrintableArea.Width > 0 ? e.PageSettings.PrintableArea.Width : paperWidth;
+                var drawHeight = drawWidth * image.Height / image.Width;
+                e.Graphics!.DrawImage(image, new System.Drawing.RectangleF(0, 0, drawWidth, drawHeight));
+                index++;
+                e.HasMorePages = index < images.Count;
+            };
+
+            document.Print();
+        }
+        finally
+        {
+            foreach (var image in images)
+            {
+                image.Dispose();
+            }
         }
     }
 

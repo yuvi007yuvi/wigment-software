@@ -865,7 +865,7 @@ begin
 
   update w360.documents
      set payload = jsonb_set(payload, '{license}', v_license),
-         seq = nextval(pg_get_serial_sequence('w360.documents', 'seq'))
+         received_at = now()
    where client_id = p_client_id
      and entity_type = 'client'
      and entity_id = p_client_id;

@@ -66,6 +66,10 @@ public sealed partial class SlipPreviewViewModel : ViewModelBase
     public IReadOnlyList<BitmapImage> RenderForPrinter() =>
         Slip is null ? [] : _renderer.RenderImages(Slip, SlipRenderer.PrintDpiFor(Slip.Template.Layout)).Select(ToBitmap).ToList();
 
+    /// <summary>Page images (PNG) at printer resolution, for printing straight through GDI.</summary>
+    public IReadOnlyList<byte[]> RenderPngForPrinter() =>
+        Slip is null ? [] : _renderer.RenderImages(Slip, SlipRenderer.PrintDpiFor(Slip.Template.Layout)).ToList();
+
     public bool IsThermal => Slip is not null && SlipRenderer.IsThermal(Slip.Template.Layout);
 
     /// <summary>Slips whose page height follows the content (roll or Aligarh continuous form).</summary>
