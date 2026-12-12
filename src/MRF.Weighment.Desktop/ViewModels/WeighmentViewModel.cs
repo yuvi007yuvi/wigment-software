@@ -151,11 +151,38 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
     [ObservableProperty] private bool _manualEntryAllowed = true;
 
+    private SiteContext? _siteContext;
+
+    /// <summary>Raised after the shortcut changed the site's manual-entry rule, so other screens reload it.</summary>
+    public event EventHandler? RulesChanged;
+
+    /// <summary>
+    /// Shortcut (Ctrl+Shift+M) that really turns manual weight entry on or off for this site. The site rule is
+    /// what the weighing service enforces, so the rule itself is saved Any user who may enter manual weights can use it.
+    /// </summary>
     [RelayCommand]
-    private void ToggleManualEntry()
+    private async Task ToggleManualEntryAsync()
     {
-        ManualEntryAllowed = !ManualEntryAllowed;
+        if (_siteContext is not { } site)
+        {
+            return;
+        }
+
+        var enable = !_rules.ManualEntryAllowed;
+        var siteId = site.Site.Id;
+        var rules = _rules with { ManualEntryAllowed = enable };
+        if (!await RunAsync<Application.Configuration.ConfigurationService>(async config =>
+            {
+                await config.SetSiteManualEntryAsync(siteId, enable).ConfigureAwait(true);
+            }).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        _rules = rules;
+        ManualEntryAllowed = enable && _session.Permissions.Contains(Permission.EnterManualWeight);
         ManualMode = ManualEntryAllowed;
+        RulesChanged?.Invoke(this, EventArgs.Empty);
     }
     [ObservableProperty] private bool _automaticCaptureAllowed;
     [ObservableProperty] private bool _canOverrideTare;
@@ -207,6 +234,7 @@ public sealed partial class WeighmentViewModel : ViewModelBase
     public async Task LoadAsync(SiteContext site)
     {
         ArgumentNullException.ThrowIfNull(site);
+        _siteContext = site;
         Format = site.Format;
         UnitLabel = Format.UnitLabel;
         _rules = site.Configuration.Weighment;

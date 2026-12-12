@@ -86,6 +86,27 @@ public sealed class ConfigurationService
     }
 
     /// <summary>
+    /// Turns manual weight entry on or off for one site (the weighing-screen shortcut). Any user who may enter
+    /// manual weights can do it; nothing else in the configuration is touched.
+    /// </summary>
+    public async Task<ClientConfigurationProfile> SetSiteManualEntryAsync(
+        Guid siteId,
+        bool allowed,
+        CancellationToken cancellationToken = default)
+    {
+        _recorder.Require(Permission.EnterManualWeight);
+        _ = await _sites.FindAsync(_session.ClientId, siteId, cancellationToken).ConfigureAwait(false)
+            ?? throw new NotFoundException("Site", siteId);
+
+        var current = await GetProfileAsync(cancellationToken).ConfigureAwait(false);
+        var existing = current.SiteOverrides.GetValueOrDefault(siteId) ?? new SiteOverride();
+        var weighment = (existing.Weighment ?? current.ResolveFor(siteId).Weighment) with { ManualEntryAllowed = allowed };
+        var updated = current.WithSiteOverride(siteId, existing with { Weighment = weighment });
+        await ValidateAsync(updated, onlySiteId: siteId, cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(current, updated, siteId, allowed ? "Manual weight entry turned on (shortcut)" : "Manual weight entry turned off (shortcut)", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sets the weighbridge indicator settings for one site. Uses its own permission
     /// (<see cref="Permission.ConfigureHardware"/>) so hardware can be set up without full settings rights.
     /// </summary>

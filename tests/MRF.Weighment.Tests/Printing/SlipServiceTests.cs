@@ -142,6 +142,24 @@ public class SlipServiceTests
     }
 
     [Fact]
+    public async Task Operator_can_turn_manual_entry_on_and_off_with_the_shortcut()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        var identity = await h.ProvisionAsync();
+        await h.SignInAsync(LocalDbHarness.AdminUsername, LocalDbHarness.AdminPassword);
+        await h.RunAsync<UserManagementService, UserSummary>(u => u.CreateAsync(new CreateUserCommand("op1", "Operator One", UserRole.Operator, [], OperatorPassword)));
+        await h.SignInAsync("op1", OperatorPassword);
+
+        await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.SetSiteManualEntryAsync(identity.SiteId, false));
+        var off = await h.RunAsync<ConfigurationService, EffectiveConfiguration>(c => c.GetEffectiveAsync(identity.SiteId));
+        Assert.False(off.Weighment.ManualEntryAllowed);
+
+        await h.RunAsync<ConfigurationService, ClientConfigurationProfile>(c => c.SetSiteManualEntryAsync(identity.SiteId, true));
+        var on = await h.RunAsync<ConfigurationService, EffectiveConfiguration>(c => c.GetEffectiveAsync(identity.SiteId));
+        Assert.True(on.Weighment.ManualEntryAllowed);
+    }
+
+    [Fact]
     public async Task Stale_preview_cannot_be_recorded_as_the_original()
     {
         await using var h = await LocalDbHarness.CreateAsync();

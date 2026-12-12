@@ -83,6 +83,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _session = session;
         _siteLoader = siteLoader;
         Weighment = weighment;
+        Weighment.RulesChanged += async (_, _) => await LoadAsync().ConfigureAwait(true);
         Transactions = transactions;
         Masters = masters;
         Fleet = fleet;
