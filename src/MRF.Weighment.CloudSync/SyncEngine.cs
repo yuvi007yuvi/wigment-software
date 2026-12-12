@@ -10,6 +10,7 @@ using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Common;
 using MRF.Weighment.Domain.Security;
+using MRF.Weighment.Domain.Tenancy;
 using MRF.Weighment.LocalDatabase;
 
 namespace MRF.Weighment.CloudSync;
@@ -289,6 +290,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
             }
 
             await PullConfigurationAsync(db, client, identity, status, ct).ConfigureAwait(false);
+            await PullLicenseAsync(db, client, identity, ct).ConfigureAwait(false);
             await ProcessCommandsAsync(scope.ServiceProvider, db, client, identity, ct).ConfigureAwait(false);
             var pending = await db.SyncOutbox.CountAsync(ct).ConfigureAwait(false);
             await client.HeartbeatAsync(pending, _appVersion, ct).ConfigureAwait(false);
@@ -502,6 +504,53 @@ public sealed partial class SyncEngine : IAsyncDisposable
         record.UpdatedAtUtc = now;
         status.ConfigurationRevisionPulled = pulled.Revision;
         db.AuditEntries.Add(new AuditEntry(Entity.NewId(), identity.ClientId, null, WellKnownUsers.CloudSync, now, AuditAction.ConfigurationChanged, "client_configuration", identity.ClientId, previous, record.Json, "Received from cloud"));
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Applies the licence the Super Admin set in the cloud (status, end date, PC limit) to this PC's company.</summary>
+    private static async Task PullLicenseAsync(WeighmentDbContext db, ICloudSyncClient client, LocalInstallationRecord identity, CancellationToken ct)
+    {
+        PulledLicense? pulled;
+        try
+        {
+            pulled = await client.PullLicenseAsync(ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A cloud without the licence function yet must not stop the rest of the sync.
+        catch (Exception ex) when (ex is not OperationCanceledException and not CloudAuthorizationException)
+#pragma warning restore CA1031
+        {
+            return;
+        }
+
+        if (pulled is null)
+        {
+            return;
+        }
+
+        var local = await db.Clients.FirstOrDefaultAsync(c => c.Id == identity.ClientId, ct).ConfigureAwait(false);
+        if (local is null)
+        {
+            return;
+        }
+
+        var status = pulled.Status?.Trim().ToLowerInvariant() switch
+        {
+            "active" => LicenseStatus.Active,
+            "trial" => LicenseStatus.Trial,
+            "expired" => LicenseStatus.Expired,
+            "suspended" or "revoked" => LicenseStatus.Revoked,
+            _ => local.License.Status,
+        };
+        var updated = new License(status, pulled.ValidUntil, pulled.MaxInstallations is >= 1 ? pulled.MaxInstallations.Value : local.License.MaxInstallations);
+        if (updated == local.License || (updated.Status == LicenseStatus.Trial && updated.ValidUntil is null))
+        {
+            return;
+        }
+
+        var previous = System.Text.Json.JsonSerializer.Serialize(local.License);
+        var now = DateTimeOffset.UtcNow;
+        local.ChangeLicense(updated, now);
+        db.AuditEntries.Add(new AuditEntry(Entity.NewId(), identity.ClientId, null, WellKnownUsers.CloudSync, now, AuditAction.ClientLicenseChanged, "client", identity.ClientId, previous, System.Text.Json.JsonSerializer.Serialize(updated), "Received from cloud"));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 

@@ -77,6 +77,9 @@ public sealed record SyncItemResult(string EntityType, Guid EntityId, int Revisi
 
 public sealed record PulledConfiguration(int Revision, string Json);
 
+/// <summary>The licence the Super Admin set in the cloud. Any field may be absent.</summary>
+public sealed record PulledLicense(string? Status, DateOnly? ValidUntil, int? MaxInstallations);
+
 /// <summary>A user administration request queued for this PC by the Super Admin.</summary>
 public sealed record CloudCommand(Guid Id, string Kind, JsonNode Payload);
 
@@ -89,6 +92,9 @@ public interface ICloudSyncClient
     Task<IReadOnlyList<SyncItemResult>> UpsertAsync(IReadOnlyList<SyncDocument> documents, CancellationToken cancellationToken);
 
     Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken);
+
+    /// <summary>The company licence as held in the cloud; null when the cloud has none.</summary>
+    Task<PulledLicense?> PullLicenseAsync(CancellationToken cancellationToken);
 
     Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken);
 

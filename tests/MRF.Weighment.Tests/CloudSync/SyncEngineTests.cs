@@ -52,6 +52,10 @@ public class SyncEngineTests
         public Task<PulledConfiguration?> PullConfigurationAsync(int knownRevision, CancellationToken cancellationToken) =>
             Task.FromResult(Configuration is { } c && c.Revision > knownRevision ? c : null);
 
+        public PulledLicense? License { get; set; }
+
+        public Task<PulledLicense?> PullLicenseAsync(CancellationToken cancellationToken) => Task.FromResult(License);
+
         public List<CloudCommand> Commands { get; } = [];
 
         public List<(Guid Id, bool Ok, string Detail)> Acks { get; } = [];
@@ -301,6 +305,23 @@ public class SyncEngineTests
 
         // Applying it does not queue an upload back to the cloud.
         Assert.Equal(0, await OutboxCountAsync(h));
+    }
+
+    [Fact]
+    public async Task Licence_set_in_the_cloud_reaches_the_pc()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var cloud = new FakeCloud { License = new PulledLicense("active", new DateOnly(2027, 12, 14), 5) };
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        var license = await h.RunAsync<WeighmentDbContext, MRF.Weighment.Domain.Tenancy.License>(async db => (await db.Clients.AsNoTracking().SingleAsync()).License);
+        Assert.Equal(new DateOnly(2027, 12, 14), license.ValidUntil);
+        Assert.Equal(5, license.MaxInstallations);
+        Assert.Equal(MRF.Weighment.Domain.Tenancy.LicenseStatus.Active, license.Status);
+        Assert.True(await h.RunAsync<WeighmentDbContext, bool>(db => db.AuditEntries.AnyAsync(a => a.Action == AuditAction.ClientLicenseChanged && a.Reason == "Received from cloud")));
     }
 
     [Fact]

@@ -45,6 +45,25 @@ public sealed class SupabaseSyncClient : ICloudSyncClient, IDisposable
         return rows.Count == 0 ? null : new PulledConfiguration(rows[0].Revision, rows[0].Payload.ToJsonString());
     }
 
+    public async Task<PulledLicense?> PullLicenseAsync(CancellationToken cancellationToken)
+    {
+        var node = await RpcAsync<JsonNode?>("w360_pull_license", new { }, cancellationToken).ConfigureAwait(false);
+        if (node is not JsonObject license)
+        {
+            return null;
+        }
+
+        DateOnly? validUntil = null;
+        if (license["validUntil"]?.GetValue<string>() is { Length: >= 10 } text
+            && DateOnly.TryParseExact(text[..10], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        {
+            validUntil = date;
+        }
+
+        var max = (license["maxInstallations"] ?? license["maxPcs"]) is { } m && int.TryParse(m.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : (int?)null;
+        return new PulledLicense(license["status"]?.ToString(), validUntil, max);
+    }
+
     public Task HeartbeatAsync(int pendingCount, string appVersion, CancellationToken cancellationToken) =>
         RpcAsync<JsonNode>("w360_heartbeat", new { p_pending_count = pendingCount, p_app_version = appVersion }, cancellationToken);
 
