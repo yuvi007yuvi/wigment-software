@@ -86,7 +86,7 @@
       <img src="/product-logo.png" alt="WeighT360Pro">
       <div class="brand-title">WeighT360Pro</div>
       <div class="brand-badge">SUPER ADMIN</div>
-      <div class="muted" style="font-size:11px;margin-top:4px;">v0.4.21</div>
+      <div class="muted" style="font-size:11px;margin-top:4px;">v0.4.22</div>
     </div>
     <nav id="tabs">
       <button data-tab="companies" class="active">Companies</button>
@@ -134,6 +134,7 @@
           <div><label for="search">Search (vehicle no., slip no., name ...)</label><input id="search"></div>
           <button class="primary" id="doSearch">Search</button>
           <button class="secondary" id="csv">Download CSV (this page)</button>
+          <button class="secondary" id="delSlips" style="color:#b71c1c">Delete all slips (this company)</button>
         </div>
       </div>
       <div class="card"><div id="dataTable"></div>
@@ -398,6 +399,20 @@
   }
   $('types').onclick = function (e) { var b = e.target.closest('button'); if (b) { type = b.dataset.t; page = 0; show('data'); } };
   $('doSearch').onclick = function () { page = 0; show('data'); };
+  $('delSlips').onclick = async function () {
+    if (!clientId) return;
+    $('err').textContent = '';
+    var name = clientName(clientId);
+    var typed = window.prompt('This permanently deletes ALL slips (weighments and print records) of "' + name + '" from the cloud. Audit history, masters and users are kept.\n\nType DELETE to confirm.');
+    if (typed !== 'DELETE') return;
+    try {
+      var r = await rpc('w360_admin_delete_slips', { p_client_id: clientId });
+      page = 0;
+      await show('data');
+      $('err').textContent = '';
+      alert('Deleted ' + ((r && r.weighments) || 0) + ' slip(s) and ' + ((r && r.slipPrints) || 0) + ' print record(s) of ' + name + '.');
+    } catch (e) { $('err').textContent = e.message || String(e); }
+  };
   $('search').onkeydown = function (e) { if (e.key === 'Enter') { page = 0; show('data'); } };
   $('prev').onclick = function () { if (page > 0) { page--; show('data'); } };
   $('next').onclick = function () { page++; show('data'); };
