@@ -52,7 +52,7 @@ public static class OperatorSummaryExport
             items.Count(i => i.Status == WeighmentStatus.Cancelled),
             weight(allCompleted.Sum(i => i.NetKg ?? 0m)),
         });
-        summary.Add(new object?[] { });
+        summary.Add(Array.Empty<object?>());
         summary.Add(new object?[] { periodText });
 
         var slips = new List<IReadOnlyList<object?>>
