@@ -24,10 +24,13 @@ public sealed class DisplayFormat
 
     public TimeZoneInfo TimeZone => _timeZone;
 
+    /// <summary>Formats a weight; an indicator reading just below zero shows with a minus sign instead of failing.</summary>
     public string Weight(decimal? kilograms) =>
         kilograms is null
             ? string.Empty
-            : Domain.Weighing.Weight.FromKilograms(kilograms.Value).Format(_settings.WeightUnit, _settings.WeightDecimals, CultureInfo.CurrentCulture);
+            : kilograms.Value < 0
+                ? "-" + Weight(-kilograms.Value)
+                : Domain.Weighing.Weight.FromKilograms(kilograms.Value).Format(_settings.WeightUnit, _settings.WeightDecimals, CultureInfo.CurrentCulture);
 
     /// <summary>A weight as a number in the display unit, rounded to the configured decimals (for spreadsheets).</summary>
     public decimal WeightValue(decimal kilograms) =>

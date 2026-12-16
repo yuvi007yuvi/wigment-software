@@ -740,7 +740,9 @@ public sealed partial class WeighmentViewModel : ViewModelBase
 
         InfoTare = tare is { } t ? Format.WeightWithUnit(t) : "-";
         SummaryGross = gross is { } g ? (g < 0 ? $"Under zero ({Format.Weight(-g)})" : Format.WeightWithUnit(g)) : Format.WeightWithUnit(0);
-        SummaryTare = tare is { } tt ? "-" + Format.WeightWithUnit(tt) : Format.WeightWithUnit(0);
+        SummaryTare = tare is { } tt
+            ? (tt < 0 ? $"Under zero ({Format.Weight(-tt)})" : (tt == 0 ? Format.WeightWithUnit(0) : "-" + Format.WeightWithUnit(tt)))
+            : Format.WeightWithUnit(0);
         SummaryNet = Format.WeightWithUnit(Math.Max(0, (gross ?? 0) - (tare ?? 0)));
     }
 

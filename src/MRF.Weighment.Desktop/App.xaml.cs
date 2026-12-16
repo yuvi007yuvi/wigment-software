@@ -218,15 +218,40 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private bool _errorDialogOpen;
+    private string? _lastErrorMessage;
+    private DateTime _lastErrorShownUtc;
+
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Error(e.Exception, "Unhandled UI exception");
-        MessageBox.Show(
-            "An unexpected error occurred. Details were written to the log.\n\n" + e.Exception.Message,
-            "MRF Weighment",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
         e.Handled = true;
+
+        // A fault that repeats on every live reading must not stack up one dialog after another:
+        // only one dialog at a time, and the same message is not shown again for a minute.
+        var message = e.Exception.Message;
+        if (_errorDialogOpen
+            || (message == _lastErrorMessage && DateTime.UtcNow - _lastErrorShownUtc < TimeSpan.FromSeconds(60)))
+        {
+            return;
+        }
+
+        _errorDialogOpen = true;
+        _lastErrorMessage = message;
+        _lastErrorShownUtc = DateTime.UtcNow;
+        try
+        {
+            MessageBox.Show(
+                "An unexpected error occurred. Details were written to the log.\n\n" + message,
+                "MRF Weighment",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _errorDialogOpen = false;
+            _lastErrorShownUtc = DateTime.UtcNow;
+        }
     }
 }
 
