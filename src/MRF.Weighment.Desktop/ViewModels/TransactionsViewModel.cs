@@ -1,8 +1,10 @@
 using MRF.Weighment.ClientConfiguration;
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Weighing;
 using MRF.Weighment.Desktop.Services;
 using MRF.Weighment.Domain.Weighing;

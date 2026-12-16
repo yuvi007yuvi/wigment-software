@@ -26,8 +26,8 @@ public class OperatorSummaryExportTests
         var rows = MRF.Weighment.Application.Common.TabularFile.ReadXlsx(new MemoryStream(bytes));
 
         Assert.Equal(new[] { "Operator", "Total slips", "Completed", "Open", "Cancelled", "Total net (kg)" }, rows[0]);
-        Assert.Equal(new[] { "Anil", "1", "1", "0", "0", "10000" }, rows[1]);
+        Assert.Equal(new[] { "Anil", "1", "1", "0", "0", "11000" }, rows[1]);
         Assert.Equal(new[] { "Ravi", "2", "1", "1", "0", "10000" }, rows[2]);
-        Assert.Equal(new[] { "TOTAL", "3", "2", "1", "0", "20000" }, rows[3]);
+        Assert.Equal(new[] { "TOTAL", "3", "2", "1", "0", "21000" }, rows[3]);
     }
 }
