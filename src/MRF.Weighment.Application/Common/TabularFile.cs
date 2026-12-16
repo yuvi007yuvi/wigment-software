@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
@@ -126,6 +127,116 @@ public static class TabularFile
         return value.IndexOfAny([',', '"', '\r', '\n', ';']) >= 0
             ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
             : value;
+    }
+
+    // ---------------- XLSX writer ----------------
+    /// <summary>
+    /// Writes a workbook with one or more sheets. A cell is a string (text), a number (decimal/int/long/double,
+    /// stored as a real Excel number so it can be summed) or null (empty). The first row of each sheet is bold.
+    /// </summary>
+    public static byte[] WriteXlsx(IEnumerable<(string Name, IReadOnlyList<IReadOnlyList<object?>> Rows)> sheets)
+    {
+        ArgumentNullException.ThrowIfNull(sheets);
+        var list = sheets.ToList();
+        if (list.Count == 0)
+        {
+            throw new ArgumentException("A workbook needs at least one sheet.", nameof(sheets));
+        }
+
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var types = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+            var book = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
+            var rels = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            for (var i = 0; i < list.Count; i++)
+            {
+                var n = (i + 1).ToString(CultureInfo.InvariantCulture);
+                types.Append("<Override PartName=\"/xl/worksheets/sheet" + n + ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+                book.Append("<sheet name=\"" + SecurityElement(SheetName(list[i].Name, i)) + "\" sheetId=\"" + n + "\" r:id=\"rId" + n + "\"/>");
+                rels.Append("<Relationship Id=\"rId" + n + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet" + n + ".xml\"/>");
+                AddEntry(zip, "xl/worksheets/sheet" + n + ".xml", SheetXml(list[i].Rows));
+            }
+
+            var styleRel = (list.Count + 1).ToString(CultureInfo.InvariantCulture);
+            rels.Append("<Relationship Id=\"rId" + styleRel + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>");
+            types.Append("</Types>");
+            book.Append("</sheets></workbook>");
+
+            AddEntry(zip, "[Content_Types].xml", types.ToString());
+            AddEntry(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+            AddEntry(zip, "xl/workbook.xml", book.ToString());
+            AddEntry(zip, "xl/_rels/workbook.xml.rels", rels.ToString());
+            AddEntry(zip, "xl/styles.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs></styleSheet>");
+        }
+
+        return ms.ToArray();
+    }
+
+    private static void AddEntry(ZipArchive zip, string name, string xml)
+    {
+        var entry = zip.CreateEntry(name);
+        using var w = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+        w.Write(xml);
+    }
+
+    private static string SecurityElement(string text) => System.Security.SecurityElement.Escape(text) ?? string.Empty;
+
+    /// <summary>Excel sheet names: max 31 chars, none of : \\ / ? * [ ].</summary>
+    private static string SheetName(string name, int index)
+    {
+        var cleaned = new string(name.Where(c => !":\\/?*[]".Contains(c, StringComparison.Ordinal)).ToArray()).Trim();
+        if (cleaned.Length == 0)
+        {
+            cleaned = "Sheet" + (index + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return cleaned.Length > 31 ? cleaned[..31] : cleaned;
+    }
+
+    private static string ColumnName(int index)
+    {
+        var name = string.Empty;
+        for (var n = index + 1; n > 0; n = (n - 1) / 26)
+        {
+            name = (char)('A' + ((n - 1) % 26)) + name;
+        }
+
+        return name;
+    }
+
+    private static string SheetXml(IReadOnlyList<IReadOnlyList<object?>> rows)
+    {
+        var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cols><col min=\"1\" max=\"30\" width=\"20\" customWidth=\"1\"/></cols><sheetData>");
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var rowNumber = (r + 1).ToString(CultureInfo.InvariantCulture);
+            sb.Append("<row r=\"").Append(rowNumber).Append("\">");
+            var style = r == 0 ? " s=\"1\"" : string.Empty;
+            for (var c = 0; c < rows[r].Count; c++)
+            {
+                var reference = ColumnName(c) + rowNumber;
+                switch (rows[r][c])
+                {
+                    case null:
+                        break;
+                    case string text:
+                        sb.Append("<c r=\"").Append(reference).Append('"').Append(style).Append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                          .Append(SecurityElement(text)).Append("</t></is></c>");
+                        break;
+                    case IFormattable number:
+                        sb.Append("<c r=\"").Append(reference).Append('"').Append(style).Append("><v>")
+                          .Append(number.ToString(null, CultureInfo.InvariantCulture)).Append("</v></c>");
+                        break;
+                    default:
+                        throw new ArgumentException("Unsupported cell type " + rows[r][c]!.GetType().Name);
+                }
+            }
+
+            sb.Append("</row>");
+        }
+
+        return sb.Append("</sheetData></worksheet>").ToString();
     }
 
     // ---------------- XLSX ----------------

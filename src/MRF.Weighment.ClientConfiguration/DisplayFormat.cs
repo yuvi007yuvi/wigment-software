@@ -29,6 +29,10 @@ public sealed class DisplayFormat
             ? string.Empty
             : Domain.Weighing.Weight.FromKilograms(kilograms.Value).Format(_settings.WeightUnit, _settings.WeightDecimals, CultureInfo.CurrentCulture);
 
+    /// <summary>A weight as a number in the display unit, rounded to the configured decimals (for spreadsheets).</summary>
+    public decimal WeightValue(decimal kilograms) =>
+        decimal.Round(_settings.WeightUnit == WeightUnit.Tonne ? kilograms / 1000m : kilograms, _settings.WeightDecimals, MidpointRounding.AwayFromZero);
+
     public string WeightWithUnit(decimal? kilograms) => kilograms is null ? string.Empty : $"{Weight(kilograms)} {UnitLabel}";
 
     public string Time(DateTimeOffset? utc) =>

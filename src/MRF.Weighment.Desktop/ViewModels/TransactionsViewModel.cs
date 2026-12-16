@@ -30,6 +30,34 @@ public sealed partial class TransactionsViewModel : ViewModelBase
     [ObservableProperty] private WeighmentRow? _selectedRow;
     [ObservableProperty] private string? _printStatus;
 
+    private IReadOnlyList<WeighmentListItem> _items = [];
+
+    public string SuggestedExportName => $"Operator-summary-{(FromDate ?? DateTime.Today):yyyyMMdd}-{(ToDate ?? DateTime.Today):yyyyMMdd}.xlsx";
+
+    /// <summary>Writes the operator summary (and slip list) of the slips currently shown to an Excel file.</summary>
+    public void ExportOperatorSummary(string path)
+    {
+        ErrorMessage = null;
+        PrintStatus = null;
+        if (_items.Count == 0)
+        {
+            ErrorMessage = "Nothing to export. Search first.";
+            return;
+        }
+
+        try
+        {
+            var period = $"Period: {FromDate:d} to {ToDate:d} · Status: {SelectedStatus.Label}" + (string.IsNullOrWhiteSpace(Vehicle) ? string.Empty : $" · Vehicle contains '{Vehicle}'");
+            var bytes = OperatorSummaryExport.Build(_items, _format.WeightValue, _format.UnitLabel, _format.Time, period);
+            File.WriteAllBytes(path, bytes);
+            PrintStatus = "Operator summary saved to " + path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorMessage = "Could not save the file: " + ex.Message;
+        }
+    }
+
     [RelayCommand]
     private async Task PrintSelectedSlipAsync()
     {
@@ -84,6 +112,7 @@ public sealed partial class TransactionsViewModel : ViewModelBase
         await RunAsync<WeighmentQueryService>(async queries =>
         {
             var items = await queries.ListAsync(filter).ConfigureAwait(true);
+            _items = items;
             Rows.Clear();
             foreach (var item in items)
             {
