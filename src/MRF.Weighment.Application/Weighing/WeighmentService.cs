@@ -200,7 +200,13 @@ public sealed class WeighmentService
         var site = await _rules.GetAsync(_session.ClientId, _session.SiteId, cancellationToken).ConfigureAwait(false);
 
         var now = _clock.UtcNow;
-        var reading = ToReading(command.SecondWeight, now);
+
+        // If the PC clock was set back after the first weight was taken (or the first weight came from a
+        // machine whose clock ran ahead), "now" is earlier than the first reading and the domain would
+        // refuse the second weight, leaving the vehicle stuck in Pending. Never stamp the second reading
+        // before the first; the audit entry below still records the real clock time.
+        var capturedAt = now < transaction.FirstReading.CapturedAtUtc ? transaction.FirstReading.CapturedAtUtc : now;
+        var reading = ToReading(command.SecondWeight, capturedAt);
         site.Rules.EnsureReadingAcceptable(reading);
 
         var previous = Snapshot(transaction);

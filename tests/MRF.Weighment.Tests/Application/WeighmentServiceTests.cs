@@ -68,6 +68,27 @@ public class WeighmentServiceTests
     }
 
     [Fact]
+    public async Task Second_weight_completes_even_if_pc_clock_was_set_back_after_the_first()
+    {
+        var service = CreateService();
+        var opened = await service.StartAsync(Start(5_820m));
+        var firstAt = _clock.UtcNow;
+
+        // Operator (or Windows) corrects the PC clock backwards by a couple of hours.
+        _clock.Advance(TimeSpan.FromHours(-2.5));
+        var done = await service.CompleteAsync(new CompleteWeighmentCommand(opened.Id, opened.Revision, new CapturedWeight(3_190m, WeightCaptureMode.Manual, false)));
+
+        Assert.Equal(WeighmentStatus.Completed, done.Status);
+        Assert.Equal(5_820m, done.GrossKg);
+        Assert.Equal(3_190m, done.TareKg);
+        Assert.Equal(2_630m, done.NetKg);
+
+        // The second reading is never stamped before the first.
+        var tx = Assert.Single(_store.Transactions);
+        Assert.Equal(firstAt, tx.SecondReading!.CapturedAtUtc);
+    }
+
+    [Fact]
     public async Task Tare_first_weighment_computes_net()
     {
         var service = CreateService();
