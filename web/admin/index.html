@@ -86,7 +86,7 @@
       <img src="/product-logo.png" alt="WeighT360Pro">
       <div class="brand-title">WeighT360Pro</div>
       <div class="brand-badge">SUPER ADMIN</div>
-      <div class="muted" style="font-size:11px;margin-top:4px;">v0.4.33</div>
+      <div class="muted" style="font-size:11px;margin-top:4px;">v0.4.34</div>
     </div>
     <nav id="tabs">
       <button data-tab="companies" class="active">Companies</button>
@@ -95,6 +95,7 @@
       <button data-tab="users">Users</button>
       <button data-tab="masters">Masters</button>
       <button data-tab="roles">Roles &amp; settings</button>
+      <button data-tab="portal">Client portal access</button>
       <button data-tab="codes">Registration codes</button>
       <button data-tab="conflicts">Sync conflicts</button>
     </nav>
@@ -235,6 +236,8 @@
       <p class="muted">One-time cloud setting: in Supabase turn <b>off</b> Authentication &rarr; Sign In / Providers &rarr; Email &rarr; &ldquo;Confirm email&rdquo;, so a PC can create its own login. A new login has no rights until its code is used.</p>
     </section>
 
+    <section id="tab-portal" class="card" hidden></section>
+
     <section id="tab-conflicts" class="card" hidden></section>
     </main>
   </div>
@@ -311,7 +314,7 @@
   async function show(t) {
     tab = t; showErr(null);
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
-    ['companies', 'pcs', 'data', 'users', 'masters', 'roles', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    ['companies', 'pcs', 'data', 'users', 'masters', 'roles', 'portal', 'codes', 'conflicts'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
     if (t !== 'masters' && mTimer) { clearInterval(mTimer); mTimer = null; }
     try {
       if (t === 'companies') await renderCompanies();
@@ -320,6 +323,7 @@
       if (t === 'users') await renderUsers();
       if (t === 'masters') await renderMasters();
       if (t === 'roles') await renderRoles();
+      if (t === 'portal') await renderPortal();
       if (t === 'conflicts') await renderConflicts();
     } catch (e) { showErr(e); }
   }
@@ -364,6 +368,69 @@
       { h: 'Last seen', f: function (r) { return when(r.last_seen_at); } }, { h: 'Waiting to upload', f: function (r) { return r.pending_count == null ? '' : r.pending_count; } },
       { h: 'App version', f: function (r) { return esc(r.app_version || ''); } }
     ], rows, false);
+  }
+
+
+  // ---------- client portal access (RBAC) ----------
+  var PORTAL_ROLES = { client_admin: 'Client Admin (full access + manages users)', full_access: 'Full access (edit and delete slips, add vehicles)', reports: 'Reports (entries + slip prints)', viewer: 'Viewer (entries only)' };
+  var portalUsers = [], portalSites = [];
+  function portalSiteText(ids) { return ids && ids.length ? ids.map(function (i) { var s = portalSites.filter(function (x) { return x.entity_id === i; })[0]; return s ? txt(s.payload.name) : '?'; }).join(', ') : 'All locations'; }
+  function portalChecks(id, selected) {
+    $(id).innerHTML = portalSites.map(function (s) { return '<label class="perm"><input type="checkbox" value="' + esc(s.entity_id) + '"' + (selected && selected.indexOf(s.entity_id) >= 0 ? ' checked' : '') + '> ' + esc(txt(s.payload.name) || txt(s.payload.code)) + '</label>'; }).join('') || '<span class="muted">This company has no locations yet (they appear after a PC syncs).</span>';
+  }
+  function portalPicked(id) { return Array.prototype.map.call($(id).querySelectorAll('input:checked'), function (i) { return i.value; }); }
+  async function renderPortal() {
+    var box = $('tab-portal');
+    if (!clientId) { box.innerHTML = '<h2>Client portal access</h2><p class="muted">Pick a company in the box at the top first.</p>'; return; }
+    portalSites = await rpc('w360_admin_documents', { p_client_id: clientId, p_entity_type: 'site', p_search: null, p_limit: 200, p_offset: 0 });
+    portalUsers = await rpc('w360_admin_portal_users', { p_client_id: clientId });
+    var link = location.origin + '/portal/';
+    box.innerHTML = '<h2>Client portal access</h2>' +
+      '<p class="muted">Give the client a web login (username and password) to see their own entries; with Full access they can also edit and delete slips and add vehicles, which their PCs carry out at the next sync. Client portal link: <b>' + esc(link) + '</b> ' +
+      '<button class="secondary" id="pLink">Copy link with connection details</button></p>' +
+      '<h2 style="margin-top:14px">Create portal user</h2>' +
+      '<div class="row"><div><label>Name</label><input id="pName"></div><div><label>Username (login)</label><input id="pLogin" autocomplete="off" autocapitalize="none" placeholder="3-32 letters, digits . _ -"></div>' +
+      '<div><label>Password (min 8)</label><input id="pPass" type="text" autocomplete="off"></div>' +
+      '<div><label>Role</label><select id="pRole">' + Object.keys(PORTAL_ROLES).map(function (k) { return '<option value="' + k + '">' + esc(PORTAL_ROLES[k]) + '</option>'; }).join('') + '</select></div></div>' +
+      '<label>Locations / projects (none ticked = all locations of this company)</label><div id="pSites"></div>' +
+      '<p><button class="primary" id="pCreate">Create</button> <span class="okt" id="pOk"></span></p>' +
+      '<h2 style="margin-top:14px">Portal users of this company</h2><div id="pTable"></div>';
+    portalChecks('pSites');
+    $('pTable').innerHTML = '<table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Locations</th><th>Status</th><th></th></tr></thead><tbody>' +
+      (portalUsers.length ? portalUsers.map(function (u, i) {
+        return '<tr><td>' + esc(u.display_name) + '</td><td>' + esc(u.username || u.email) + '</td><td>' + esc(PORTAL_ROLES[u.role] || u.role) + '</td><td>' + esc(portalSiteText(u.site_ids)) + '</td>' +
+          '<td><span class="pill ' + (u.active ? 'on' : 'off') + '">' + (u.active ? 'active' : 'disabled') + '</span></td>' +
+          '<td><button class="secondary" data-a="edit" data-i="' + i + '">Edit</button> <button class="secondary" data-a="toggle" data-i="' + i + '">' + (u.active ? 'Disable' : 'Enable') + '</button> <button class="secondary" data-a="pw" data-i="' + i + '">Reset password</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="muted">No portal users yet.</td></tr>') + '</tbody></table><div id="pEdit"></div>';
+    $('pCreate').onclick = async function () {
+      showErr(null); $('pOk').textContent = '';
+      try {
+        await rpc('w360_admin_create_portal_user', { p_client_id: clientId, p_username: $('pLogin').value.trim().toLowerCase(), p_password: $('pPass').value, p_name: $('pName').value, p_role: $('pRole').value, p_site_ids: portalPicked('pSites') });
+        await renderPortal(); $('pOk').textContent = 'Created. Share the link, the username and the password with the client.';
+      } catch (e) { showErr(e); }
+    };
+    $('pLink').onclick = function () {
+      var c = b64url(JSON.stringify({ u: (localStorage.getItem('w360.url') || '').replace(/\/+$/, ''), k: localStorage.getItem('w360.key') || '' }));
+      var full = link + '#c=' + c;
+      if (navigator.clipboard) navigator.clipboard.writeText(full).then(function () { $('pOk').textContent = 'Link copied.'; }, function () { prompt('Copy this link:', full); }); else prompt('Copy this link:', full);
+    };
+    $('pTable').onclick = async function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var u = portalUsers[+b.dataset.i]; showErr(null);
+      try {
+        if (b.dataset.a === 'toggle') { await rpc('w360_admin_set_portal_user_active', { p_user_id: u.user_id, p_active: !u.active }); await renderPortal(); }
+        if (b.dataset.a === 'pw') { var p = prompt('New password for ' + (u.username || u.email) + ' (min 8 characters):'); if (p) { await rpc('w360_admin_reset_portal_password', { p_user_id: u.user_id, p_password: p }); alert('Password changed.'); } }
+        if (b.dataset.a === 'edit') {
+          $('pEdit').innerHTML = '<h2 style="margin-top:14px">Edit ' + esc(u.username || u.email) + '</h2><div class="row"><div><label>Name</label><input id="eName" value="' + esc(u.display_name) + '"></div>' +
+            '<div><label>Role</label><select id="eRole">' + Object.keys(PORTAL_ROLES).map(function (k) { return '<option value="' + k + '"' + (k === u.role ? ' selected' : '') + '>' + esc(PORTAL_ROLES[k]) + '</option>'; }).join('') + '</select></div></div>' +
+            '<label>Locations (none ticked = all)</label><div id="eSites"></div><p><button class="primary" id="eSave">Save</button></p>';
+          portalChecks('eSites', u.site_ids || []);
+          $('eSave').onclick = async function () {
+            try { await rpc('w360_admin_update_portal_user', { p_user_id: u.user_id, p_name: $('eName').value, p_role: $('eRole').value, p_site_ids: portalPicked('eSites') }); await renderPortal(); } catch (er) { showErr(er); }
+          };
+        }
+      } catch (err) { showErr(err); }
+    };
   }
 
   // ---------- data ----------

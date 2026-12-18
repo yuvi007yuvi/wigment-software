@@ -98,6 +98,49 @@ public sealed class LocalRepositories :
 
     public void Add(WeighmentTransaction transaction) => _db.WeighmentTransactions.Add(transaction);
 
+    async Task IWeighmentRepository.PurgeAsync(WeighmentTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var id = transaction.Id;
+
+        // The database triggers refuse every delete of a weighment or slip print unless the weighment
+        // is listed in purge_authorisations. The authorisation exists only inside this transaction.
+        var own = _db.Database.CurrentTransaction is null;
+        var tx = own ? await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
+        try
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync($"INSERT OR IGNORE INTO purge_authorisations (entity_id) VALUES ({id})", cancellationToken).ConfigureAwait(false);
+
+            // Uploads still waiting for the slip or its prints would otherwise be retried for ever
+            // (the record they point at is gone) and keep the "uploads waiting" count above zero.
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM sync_deliveries WHERE outbox_id IN (SELECT id FROM sync_outbox WHERE entity_id = {id} OR entity_id IN (SELECT id FROM slip_prints WHERE weighment_id = {id}))",
+                cancellationToken).ConfigureAwait(false);
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM sync_outbox WHERE entity_id = {id} OR entity_id IN (SELECT id FROM slip_prints WHERE weighment_id = {id})",
+                cancellationToken).ConfigureAwait(false);
+
+            await _db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM slip_prints WHERE weighment_id = {id}", cancellationToken).ConfigureAwait(false);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM weighment_transactions WHERE id = {id}", cancellationToken).ConfigureAwait(false);
+            await _db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM purge_authorisations WHERE entity_id = {id}", cancellationToken).ConfigureAwait(false);
+
+            // The row is gone: stop tracking it, then save what the caller staged (the audit entry).
+            _db.Entry(transaction).State = EntityState.Detached;
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (tx is not null)
+            {
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (tx is not null)
+            {
+                await tx.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
     // Masters
     public Task<Material?> FindMaterialAsync(Guid clientId, Guid materialId, CancellationToken cancellationToken) =>
         _db.Materials.FirstOrDefaultAsync(m => m.Id == materialId && m.ClientId == clientId, cancellationToken);

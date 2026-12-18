@@ -43,6 +43,15 @@ public interface IWeighmentRepository
     Task<bool> HasOpenWeighmentAsync(Guid clientId, Guid siteId, VehicleNumber vehicle, CancellationToken cancellationToken);
 
     void Add(WeighmentTransaction transaction);
+
+    /// <summary>
+    /// Removes a weighment and its slip print records for good. This is the one deliberate exception
+    /// to "weighments are never deleted": it is only used for a correction ordered from the web, and
+    /// the caller stages the audit entry that remains. Everything staged in the unit of work (that
+    /// audit entry included) is saved in the same local transaction as the removal, so the slip can
+    /// never disappear without its audit entry.
+    /// </summary>
+    Task PurgeAsync(WeighmentTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>

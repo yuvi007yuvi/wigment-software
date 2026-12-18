@@ -37,6 +37,12 @@ public enum AuditAction
     MasterCreated,
     MasterUpdated,
     MasterActivationChanged,
+
+    /// <summary>A slip was corrected after the fact (details and/or weights), ordered from the web.</summary>
+    WeighmentAmended,
+
+    /// <summary>A slip was removed completely, ordered from the web. The audit entry is what remains.</summary>
+    WeighmentDeleted,
 }
 
 /// <summary>

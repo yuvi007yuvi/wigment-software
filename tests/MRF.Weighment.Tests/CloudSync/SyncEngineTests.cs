@@ -7,10 +7,12 @@ using System.Text.Json.Nodes;
 using MRF.Weighment.Application.Configuration;
 using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Security;
+using MRF.Weighment.Application.Weighing;
 using MRF.Weighment.Domain.Security;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.CloudSync;
 using MRF.Weighment.Domain.Auditing;
+using MRF.Weighment.Domain.Weighing;
 using MRF.Weighment.LocalDatabase;
 using MRF.Weighment.Tests.LocalDatabase;
 
@@ -600,5 +602,110 @@ public class SyncEngineTests
         Assert.All(cloud.Acks, a => Assert.True(a.Ok, a.Detail));
         Assert.Equal(120, (await h.RunAsync<FleetService, IReadOnlyList<VehicleSummary>>(f => f.ListVehiclesAsync(false))).Count);
         Assert.Equal(1, cloud.AckCalls);
+    }
+
+    // ---- Client portal slip corrections ----
+    private static async Task<WeighmentSummary> CompletedSlipAsync(LocalDbHarness h)
+    {
+        var opened = await h.RunAsync<WeighmentService, WeighmentSummary>(w => w.StartAsync(new StartWeighmentCommand(
+            WeighmentDirection.Inward, WeighmentSequence.GrossFirst, "MH12AB1234", h.MaterialId, null, "Ramesh", null, "note",
+            new CapturedWeight(12_000m, WeightCaptureMode.Automatic, WasStable: true))));
+        return await h.RunAsync<WeighmentService, WeighmentSummary>(w => w.CompleteAsync(
+            new CompleteWeighmentCommand(opened.Id, opened.Revision, new CapturedWeight(7_000m, WeightCaptureMode.Automatic, WasStable: true))));
+    }
+
+    private static CloudCommand SlipRequest(string kind, WeighmentSummary slip, JsonObject? changes = null, int? revision = null)
+    {
+        var payload = new JsonObject
+        {
+            ["weighmentId"] = slip.Id.ToString(),
+            ["expectedRevision"] = revision ?? slip.Revision,
+            ["slip"] = slip.SlipNumber,
+            ["reason"] = "Wrong driver",
+            ["requestedBy"] = "maria",
+        };
+        if (changes is not null)
+        {
+            payload["changes"] = changes;
+        }
+
+        return new CloudCommand(Guid.NewGuid(), kind, payload);
+    }
+
+    [Fact]
+    public async Task A_portal_edit_request_is_applied_on_the_pc_acknowledged_and_never_applied_twice()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var slip = await CompletedSlipAsync(h);
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(SlipRequest("edit_weighment", slip, new JsonObject { ["driverName"] = "Suresh", ["remarks"] = null, ["grossKg"] = 12_500.5m }));
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        var ack = Assert.Single(cloud.Acks);
+        Assert.True(ack.Ok, ack.Detail);
+        var t = await h.RunAsync<WeighmentDbContext, WeighmentTransaction>(db => db.WeighmentTransactions.AsNoTracking().SingleAsync());
+        Assert.Equal(("Suresh", null, 12_500.5m, slip.Revision + 1), (t.DriverName, t.Remarks, t.GrossReading!.Weight.Kilograms, t.Revision));
+
+        // The acknowledgement did not get through: the cloud offers the same request again.
+        cloud.Acks.Clear();
+        await engine.SyncNowAsync();
+
+        var again = Assert.Single(cloud.Acks);
+        Assert.True(again.Ok);
+        Assert.Equal("Already applied.", again.Detail);
+        Assert.Equal(1, await h.RunAsync<WeighmentDbContext, int>(db => db.AuditEntries.CountAsync(a => a.Action == AuditAction.WeighmentAmended)));
+        Assert.Equal(slip.Revision + 1, (await h.RunAsync<WeighmentDbContext, WeighmentTransaction>(db => db.WeighmentTransactions.AsNoTracking().SingleAsync())).Revision);
+    }
+
+    [Fact]
+    public async Task A_portal_delete_request_removes_the_slip_and_a_stale_or_unknown_request_is_reported()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var slip = await CompletedSlipAsync(h);
+        var cloud = new FakeCloud();
+        var stale = SlipRequest("delete_weighment", slip, revision: slip.Revision - 1);
+        var real = SlipRequest("delete_weighment", slip);
+        cloud.Commands.AddRange([stale, real]);
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        Assert.Equal(2, cloud.Acks.Count);
+        var staleAck = cloud.Acks.Single(a => a.Id == stale.Id);
+        Assert.False(staleAck.Ok);
+        Assert.Contains("changed on the PC", staleAck.Detail, StringComparison.Ordinal);
+        Assert.True(cloud.Acks.Single(a => a.Id == real.Id).Ok);
+        Assert.Empty(await h.RunAsync<WeighmentDbContext, List<WeighmentTransaction>>(db => db.WeighmentTransactions.ToListAsync()));
+
+        // A lost acknowledgement for the delete is answered as done, not as "slip not found".
+        cloud.Acks.Clear();
+        cloud.Commands.Clear();
+        cloud.Commands.Add(real);
+        await engine.SyncNowAsync();
+        var again = Assert.Single(cloud.Acks);
+        Assert.True(again.Ok);
+        Assert.Equal("Already applied.", again.Detail);
+    }
+
+    [Fact]
+    public async Task A_portal_request_with_a_bad_field_is_refused_with_the_reason()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var slip = await CompletedSlipAsync(h);
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(SlipRequest("edit_weighment", slip, new JsonObject { ["grossKg"] = 100m }));   // gross below the tare
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+
+        var ack = Assert.Single(cloud.Acks);
+        Assert.False(ack.Ok);
+        Assert.Contains("less than tare", ack.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(slip.Revision, (await h.RunAsync<WeighmentDbContext, WeighmentTransaction>(db => db.WeighmentTransactions.AsNoTracking().SingleAsync())).Revision);
     }
 }

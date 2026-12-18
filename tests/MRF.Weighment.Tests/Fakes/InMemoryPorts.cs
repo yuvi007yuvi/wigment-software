@@ -132,6 +132,12 @@ public sealed class InMemoryStore : IWeighmentRepository, IMasterRepository, IAu
 
     public void Add(WeighmentTransaction transaction) => _pendingTransactions.Add(transaction);
 
+    public Task PurgeAsync(WeighmentTransaction transaction, CancellationToken cancellationToken)
+    {
+        Transactions.RemoveAll(t => t.Id == transaction.Id);
+        return SaveChangesAsync(cancellationToken);
+    }
+
     public void Add(AuditEntry entry) => _pendingAudit.Add(entry);
 
     public void Enqueue(SyncOutboxItem item) => _pendingOutbox.Add(item);

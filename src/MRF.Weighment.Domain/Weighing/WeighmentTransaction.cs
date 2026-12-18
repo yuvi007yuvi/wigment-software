@@ -186,6 +186,89 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
         Touch(atUtc);
     }
 
+    /// <summary>
+    /// Corrects a weighment after the fact: its details and, when given, its gross and/or tare weight.
+    /// The caller passes the complete new set of details. A weight that is not given stays as it was; a
+    /// weight that changes is no longer an indicator reading, so it is recorded as a manual entry by
+    /// <paramref name="userId"/>. The slip number, direction, sequence and times never change. Only the
+    /// readings that exist can be corrected, and gross can never be less than tare.
+    /// </summary>
+    public void Amend(WeighmentAmendment amendment, Guid userId, DateTimeOffset atUtc)
+    {
+        ArgumentNullException.ThrowIfNull(amendment);
+        ArgumentNullException.ThrowIfNull(amendment.VehicleNumber);
+        RequireId(userId, "user");
+        RequireId(amendment.MaterialId, "material");
+
+        if (Status == WeighmentStatus.Cancelled)
+        {
+            throw new DomainException("weighment.amend_cancelled", "A cancelled weighment cannot be edited.");
+        }
+
+        var grossFirst = Sequence == WeighmentSequence.GrossFirst;
+        var first = FirstReading;
+        var second = SecondReading;
+        if (amendment.Gross is { } gross)
+        {
+            if (grossFirst)
+            {
+                first = Corrected(first, gross, userId);
+            }
+            else
+            {
+                second = Corrected(second, gross, userId);
+            }
+        }
+
+        if (amendment.Tare is { } tare)
+        {
+            if (grossFirst)
+            {
+                second = Corrected(second, tare, userId);
+            }
+            else
+            {
+                first = Corrected(first, tare, userId);
+            }
+        }
+
+        if (second is not null)
+        {
+            var (g, t) = grossFirst ? (first.Weight, second.Weight) : (second.Weight, first.Weight);
+            if (g < t)
+            {
+                throw new DomainException(
+                    "weighment.gross_less_than_tare",
+                    $"Gross weight ({g}) cannot be less than tare weight ({t}).");
+            }
+        }
+
+        VehicleNumber = amendment.VehicleNumber;
+        VehicleId = amendment.VehicleId;
+        MaterialId = amendment.MaterialId;
+        PartyId = amendment.PartyId;
+        SourceId = amendment.SourceId;
+        DestinationId = amendment.DestinationId;
+        DriverName = Normalize(amendment.DriverName);
+        DriverMobile = Normalize(amendment.DriverMobile);
+        Remarks = Normalize(amendment.Remarks);
+        FirstReading = first;
+        SecondReading = second;
+        Touch(atUtc);
+    }
+
+    private static WeightReading Corrected(WeightReading? current, Weight weight, Guid userId)
+    {
+        if (current is null)
+        {
+            throw new DomainException("weighment.reading_missing", "That weight has not been captured yet, so it cannot be edited.");
+        }
+
+        return current.Weight == weight
+            ? current
+            : new WeightReading(weight, current.CapturedAtUtc, WeightCaptureMode.Manual, userId, WasStable: false);
+    }
+
     private void Touch(DateTimeOffset atUtc)
     {
         UpdatedAtUtc = atUtc;
@@ -202,6 +285,20 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
+
+/// <summary>The complete corrected details of a weighment. <see cref="Gross"/> and <see cref="Tare"/> are null when unchanged.</summary>
+public sealed record WeighmentAmendment(
+    VehicleNumber VehicleNumber,
+    Guid? VehicleId,
+    Guid MaterialId,
+    Guid? PartyId,
+    Guid? SourceId,
+    Guid? DestinationId,
+    string? DriverName,
+    string? DriverMobile,
+    string? Remarks,
+    Weight? Gross,
+    Weight? Tare);
 
 /// <summary>Everything needed to open a weighment with its first reading.</summary>
 public sealed record WeighmentStart(

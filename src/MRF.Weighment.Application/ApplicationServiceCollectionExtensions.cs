@@ -38,6 +38,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<Masters.FleetService>();
         services.AddScoped<Masters.ProjectDataImportService>();
         services.AddScoped<Masters.RemoteMasterCommandHandler>();
+        services.AddScoped<Weighing.RemoteWeighmentCommandHandler>();
         services.AddScoped<Printing.SlipService>();
         services.AddScoped<Printing.SlipResetService>();
         services.AddScoped<AuthenticationService>();

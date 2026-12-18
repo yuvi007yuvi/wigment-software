@@ -126,3 +126,29 @@ Run `supabase/migrations/20261201000001_w360_master_commands.sql` once (or run `
 The PC applies each record at its next sync with the same rules as the app's **Project Data** import: existing records (same vehicle number or code) are skipped, missing codes are generated, missing vehicle types are created, and changes are audited. It handles up to a few hundred records per sync run. **Cancel waiting records** stops a wrong upload that has not been applied yet.
 
 Limits: the PC must be online and on a version with this feature (v0.4.0 or later). Records are added only: this does not edit or deactivate existing ones.
+
+### Client web portal: usernames, roles, and changes from the web
+
+Run `supabase/setup-all.sql` again (or, in order, `20261214000001_w360_portal.sql` and `20261219000001_w360_portal_write.sql`). Then give a company's staff a web login:
+
+1. Open **Client portal access** (pick the company at the top). Create a user with a **username** (3-32 letters, digits, dot, underscore, dash), a password, a role and the locations they may use (none ticked = all). Send them the portal link (**Copy link with connection details**), the username and the password. They sign in at `/portal/`.
+2. A **Client Admin** can then create and manage the other users of their own company from the portal's **Users** tab.
+
+| Role | Can do |
+|---|---|
+| Viewer | See weighment entries. |
+| Reports | Entries and slip prints. |
+| **Full access** | Entries and slip prints; **edit** a slip (details and weights); **delete** a slip; **add** vehicles, waste types, vehicle types, sources and destinations. |
+| Client Admin | Everything Full access can, and manages the company's portal users. Created by the Super Admin. |
+
+Every change is limited to the locations the user was given, and is checked on the server on every call (disabling a user or changing their locations takes effect at once).
+
+**How a change reaches the slip.** The PC owns its data, so a web change is a *request* to the PC that holds the slip, like the user and master requests above:
+
+- **Edit**: vehicle number, waste type, supplier/customer, source, destination, driver, mobile, remarks, gross and tare weight, with a reason. The PC refuses the request if the slip changed on the PC after the web page was opened (the user reloads and tries again), applies it with its own rules (gross cannot be less than tare, the master must be available at the site), and uploads the new version. A weight that is changed is stored as a manual entry. The slip number and the times never change.
+- **Delete**: the PC removes the slip and its print records for good. The cloud copy is removed only when the PC confirms. The PC keeps an **audit entry holding the whole slip as it was**, who asked, and the reason; that record cannot be removed.
+- **Add vehicles and lists**: the same as the Super Admin's Masters tab, to every PC of the chosen location.
+
+The portal's **Requests** tab shows *waiting for the PC*, *done* or *refused by the PC* with the reason. A waiting request can be cancelled. The PC must be online and on a version that has this feature; an older PC refuses the request with a message, nothing is lost.
+
+Every edit and delete appears in the PC's audit trail (Audit tab on the Super Admin Data page) as made by the cloud sync service, with the portal username in the reason.

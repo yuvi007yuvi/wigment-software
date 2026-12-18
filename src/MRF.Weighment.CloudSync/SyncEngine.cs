@@ -6,6 +6,7 @@ using MRF.Weighment.Application.Abstractions;
 using MRF.Weighment.Application.Errors;
 using MRF.Weighment.Application.Masters;
 using MRF.Weighment.Application.Security;
+using MRF.Weighment.Application.Weighing;
 using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Auditing;
 using MRF.Weighment.Domain.Common;
@@ -598,9 +599,10 @@ public sealed partial class SyncEngine : IAsyncDisposable
     }
 
     /// <summary>
-    /// Applies requests queued by the Super Admin and reports each one back in a batch: user requests
-    /// (create user, reset password, activate or deactivate) and master data (vehicles, waste types,
-    /// vehicle types, sources, destinations). A user request whose id is already in the audit trail was
+    /// Applies requests queued by the Super Admin or by a client's portal users and reports each one back in a
+    /// batch: user requests (create user, reset password, activate or deactivate), master data (vehicles, waste
+    /// types, vehicle types, sources, destinations) and slip corrections (edit or delete a weighment). A user or
+    /// slip request whose id is already in the audit trail was
     /// applied before its acknowledgement got through, so it is acknowledged without being applied twice;
     /// master records are skipped when they already exist. A few rounds per run keep a large upload moving.
     /// </summary>
@@ -655,6 +657,20 @@ public sealed partial class SyncEngine : IAsyncDisposable
             return (true, result);
         }
 
+        if (command.Kind is RemoteWeighmentCommandHandler.EditKind or RemoteWeighmentCommandHandler.DeleteKind)
+        {
+            // The audit reason of a slip request starts with the request id and goes on with who asked and why.
+            var marker = RemoteWeighmentCommandHandler.ReasonFor(command.Id) + "%";
+            if (await db.AuditEntries.AnyAsync(a => a.Reason != null && EF.Functions.Like(a.Reason, marker), ct).ConfigureAwait(false))
+            {
+                return (true, "Already applied.");
+            }
+
+            var done = await services.GetRequiredService<RemoteWeighmentCommandHandler>()
+                .ApplyAsync(identity.ClientId, identity.SiteId, identity.InstallationId, ParseWeighmentCommand(command), ct).ConfigureAwait(false);
+            return (true, done);
+        }
+
         var reason = RemoteUserCommandHandler.ReasonFor(command.Id);
         if (await db.AuditEntries.AnyAsync(a => a.Reason == reason, ct).ConfigureAwait(false))
         {
@@ -664,6 +680,30 @@ public sealed partial class SyncEngine : IAsyncDisposable
         var detail = await services.GetRequiredService<RemoteUserCommandHandler>()
             .ApplyAsync(identity.ClientId, identity.SiteId, ParseCommand(command), ct).ConfigureAwait(false);
         return (true, detail);
+    }
+
+    private static RemoteWeighmentCommand ParseWeighmentCommand(CloudCommand command)
+    {
+        var p = command.Payload;
+        string Text(string key) => p[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : string.Empty;
+
+        var changes = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (p["changes"] is JsonObject fields)
+        {
+            foreach (var (key, value) in fields)
+            {
+                changes[key] = value is JsonValue v ? v.ToString() : null;
+            }
+        }
+
+        return new RemoteWeighmentCommand(
+            command.Id,
+            command.Kind,
+            Guid.TryParse(Text("weighmentId"), out var weighmentId) ? weighmentId : Guid.Empty,
+            p["expectedRevision"] is JsonValue r && r.TryGetValue<int>(out var revision) ? revision : -1,
+            Text("reason"),
+            Text("requestedBy"),
+            changes);
     }
 
     private static RemoteUserCommand ParseCommand(CloudCommand command)

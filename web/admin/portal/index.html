@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeighT360Pro Client Portal</title>
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --text:#1b2430; --muted:#64707d; --line:#dde3ea; --brand:#0f6f4c; --brand-text:#fff; --bad:#b42318; --ok:#0f7b4a; --warn:#9a6700; --sidebar:#edf7f2; --sidebar-line:#d4e6dd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  .shell { display:flex; min-height:100vh; }
+  aside { width:220px; flex:0 0 220px; background:var(--sidebar); border-right:1px solid var(--sidebar-line); padding:16px 12px; display:flex; flex-direction:column; }
+  .brand { text-align:center; padding-bottom:14px; border-bottom:1px solid var(--sidebar-line); margin-bottom:12px; }
+  .brand img { width:48px; height:48px; object-fit:contain; }
+  .brand b { display:block; font-size:16px; }
+  .badge { display:inline-block; margin-top:6px; padding:3px 10px; border-radius:6px; background:#dbece3; color:var(--brand); font-size:11px; font-weight:700; letter-spacing:.04em; }
+  nav { display:flex; flex-direction:column; gap:4px; flex:1; }
+  nav button { text-align:left; background:transparent; border:1px solid transparent; padding:9px 12px; border-radius:8px; cursor:pointer; font:inherit; font-weight:500; color:var(--text); }
+  nav button:hover { background:#dff0e7; }
+  nav button.active { background:var(--brand); color:var(--brand-text); }
+  .foot button { width:100%; padding:8px; border-radius:8px; border:1px solid #f0c9c6; background:#fff; color:var(--bad); cursor:pointer; font:inherit; font-weight:600; }
+  .wrap { flex:1; min-width:0; }
+  header { display:flex; gap:16px; align-items:center; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { margin:0; font-size:14px; font-weight:600; color:var(--muted); flex:1; } header h1 b { color:var(--text); }
+  main { padding:20px 24px; max-width:1280px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; overflow-x:auto; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  input:disabled, select:disabled { opacity:.55; }
+  button.primary, button.secondary, button.danger { padding:8px 14px; border-radius:6px; border:1px solid var(--brand); cursor:pointer; font:inherit; }
+  button.primary { background:var(--brand); color:var(--brand-text); } button.secondary { background:transparent; color:var(--text); border-color:var(--line); }
+  button.danger { background:var(--bad); border-color:var(--bad); color:#fff; }
+  button.small { padding:3px 9px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  table { border-collapse:collapse; width:100%; } th,td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  td.wrapcell { white-space:normal; min-width:200px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; } .row > * { flex:1 1 150px; } .row > button { flex:0 0 auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0 12px; }
+  .muted { color:var(--muted); } .err { color:var(--bad); } .okt { color:var(--ok); }
+  #err:not(:empty) { margin-bottom:12px; padding:8px 12px; border:1px solid #f0c9c6; border-radius:8px; background:#fef2f2; }
+  #ok:not(:empty) { margin-bottom:12px; padding:8px 12px; border:1px solid #bfe3d0; border-radius:8px; background:#effaf4; color:var(--ok); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .pill.on { color:var(--ok); border-color:var(--ok); } .pill.off { color:var(--bad); border-color:var(--bad); } .pill.wait { color:var(--warn); border-color:var(--warn); }
+  .sites { display:flex; gap:12px; flex-wrap:wrap; } .sites label { display:inline-flex; gap:6px; align-items:center; margin:2px 0; color:var(--text); font-size:13px; }
+  .sites input { width:auto; }
+  dialog { max-width:760px; width:94%; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); }
+  dialog::backdrop { background:rgba(20,28,38,.45); }
+  .dlg { padding:18px 20px; } .dlg h2 { margin:0 0 4px; font-size:16px; }
+  .dlg .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+  .net { font-weight:600; }
+  .warnbox { margin:10px 0; padding:8px 12px; border:1px solid #f0d9a8; border-radius:8px; background:#fff8e6; font-size:13px; }
+  #login { max-width:420px; margin:8vh auto; } [hidden] { display:none !important; }
+  @media (max-width:760px) {
+    .shell { flex-direction:column; } aside { width:auto; flex:none; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-right:0; border-bottom:1px solid var(--sidebar-line); }
+    .brand { display:none; } nav { flex-direction:row; flex-wrap:wrap; } .foot { margin-left:auto; } .foot button { width:auto; padding:6px 12px; }
+    main { padding:12px; } header { padding:10px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<section id="login" class="card">
+  <div style="text-align:center;margin-bottom:12px;">
+    <img src="/product-logo.png" alt="" style="width:56px;height:56px;object-fit:contain;">
+    <h2 style="margin:4px 0 0;font-size:18px;">WeighT360Pro</h2>
+    <div class="muted" style="font-size:12px;">Client Portal</div>
+  </div>
+  <div id="cfgBox" hidden>
+    <p class="muted">First time on this device: open the portal link your administrator gave you, or enter the connection details.</p>
+    <label for="url">Project URL</label><input id="url" autocomplete="off">
+    <label for="key">Public key</label><input id="key" autocomplete="off">
+  </div>
+  <label for="login-name">Username</label><input id="login-name" autocomplete="username" autocapitalize="none" spellcheck="false">
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+  <p><button class="primary" id="signin">Sign in</button></p>
+  <p class="err" id="loginErr"></p>
+</section>
+
+<div id="app" class="shell" hidden>
+  <aside>
+    <div class="brand"><img src="/product-logo.png" alt=""><b>WeighT360Pro</b><span class="badge" id="roleBadge"></span></div>
+    <nav id="tabs">
+      <button data-tab="weighments" class="active">Entries</button>
+      <button data-tab="slips" id="tabSlips" hidden>Slip prints</button>
+      <button data-tab="masters" id="tabMasters" hidden>Add vehicles &amp; lists</button>
+      <button data-tab="requests" id="tabRequests" hidden>Requests</button>
+      <button data-tab="users" id="tabUsers" hidden>Users</button>
+    </nav>
+    <div class="foot"><button id="signout">Sign out</button></div>
+  </aside>
+  <div class="wrap">
+    <header><h1><b id="company"></b> / <span id="who"></span></h1><span class="muted" id="scope"></span></header>
+    <main>
+      <div class="err" id="err" role="alert"></div>
+      <div id="ok" role="status"></div>
+
+      <section id="tab-weighments">
+        <div class="card">
+          <div class="row">
+            <div id="siteBox"><label for="site">Location / project</label><select id="site"></select></div>
+            <div><label for="from">From</label><input id="from" type="date"></div>
+            <div><label for="to">To</label><input id="to" type="date"></div>
+            <div><label for="search">Search (slip no., vehicle ...)</label><input id="search"></div>
+            <button class="primary" id="go">Search</button>
+            <button class="secondary" id="csv">Download CSV (this page)</button>
+          </div>
+        </div>
+        <div class="card"><div id="table"></div>
+          <p class="row" style="margin-top:10px"><button class="secondary" id="prev">&larr; Previous</button><span class="muted" id="pageInfo"></span><button class="secondary" id="next">Next &rarr;</button></p>
+        </div>
+      </section>
+
+      <section id="tab-masters" hidden>
+        <div class="card">
+          <h2>Add vehicles, waste types and other lists</h2>
+          <p class="muted">Each PC of the chosen location adds the records at its next sync (usually within a minute when it is online), with the same rules as the app: records that already exist are skipped.</p>
+          <div class="row">
+            <div><label for="mSite">Location / project</label><select id="mSite"></select></div>
+            <div><label for="mEntity">Record type</label>
+              <select id="mEntity">
+                <option value="vehicle">Vehicle</option><option value="material">Waste type</option><option value="vehicle_type">Vehicle type</option>
+                <option value="source">Source / area</option><option value="destination">Destination</option>
+              </select></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Add one record</h2>
+          <div class="grid" id="mFields"></div>
+          <p><button class="primary" id="mAdd">Add</button></p>
+        </div>
+        <div class="card">
+          <h2>Add many: paste from Excel or upload a CSV</h2>
+          <p class="muted" id="mHelp"></p>
+          <label for="mPaste">Paste rows here (first row = column headings)</label>
+          <textarea id="mPaste" spellcheck="false" style="min-height:110px;font-family:Consolas,monospace;font-size:12px"></textarea>
+          <p class="row"><input type="file" id="mFile" accept=".csv,.tsv,.txt"><button class="secondary" id="mTemplate">Download blank template</button></p>
+          <p id="mPreview" class="muted"></p>
+          <p><button class="primary" id="mSend" disabled>Add all</button></p>
+        </div>
+        <div class="card">
+          <h2>Progress</h2>
+          <p class="row"><button class="secondary" id="mRefresh">Refresh</button><button class="secondary" id="mCancel">Cancel waiting records</button></p>
+          <p id="mMsg"></p>
+          <div id="mProgress"></div>
+        </div>
+      </section>
+
+      <section id="tab-requests" hidden>
+        <div class="card">
+          <h2>Changes you asked for</h2>
+          <p class="muted">An edit or a delete is carried out by the PC that holds the slip, at its next sync. If that PC is switched off the request waits. You can cancel a request while it is waiting.</p>
+          <div id="reqTable"></div>
+        </div>
+      </section>
+
+      <section id="tab-users" hidden>
+        <div class="card" id="newUser">
+          <h2>Create a portal user</h2>
+          <div class="row">
+            <div><label for="uName">Name</label><input id="uName" autocomplete="off"></div>
+            <div><label for="uLogin">Username (login)</label><input id="uLogin" autocomplete="off" autocapitalize="none" placeholder="3-32 letters, digits . _ -"></div>
+            <div><label for="uPass">Password (min 8)</label><input id="uPass" type="text" autocomplete="off"></div>
+            <div><label for="uRole">Role</label><select id="uRole"></select></div>
+          </div>
+          <p class="muted" id="uRoleHelp"></p>
+          <label>Locations / projects this user can use <span class="muted">(none ticked = all of yours)</span></label>
+          <div class="sites" id="uSites"></div>
+          <p><button class="primary" id="uCreate">Create user</button> <span class="okt" id="uOk"></span></p>
+        </div>
+        <div class="card"><h2>Users</h2><div id="userTable"></div></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<dialog id="editDlg"><form class="dlg" method="dialog" id="editForm" novalidate>
+  <h2 id="editTitle">Edit slip</h2>
+  <p class="muted" id="editSub"></p>
+  <div class="warnbox">The PC applies this at its next sync and keeps a record of who changed what and why. A changed weight is stored as a manual entry.</div>
+  <div class="grid">
+    <div><label for="eVeh">Vehicle number</label><input id="eVeh" autocomplete="off"></div>
+    <div><label for="eMat">Waste type</label><select id="eMat"></select></div>
+    <div><label for="eParty">Supplier / customer</label><select id="eParty"></select></div>
+    <div><label for="eSrc">Source</label><select id="eSrc"></select></div>
+    <div><label for="eDst">Destination</label><select id="eDst"></select></div>
+    <div><label for="eDrv">Driver</label><input id="eDrv" autocomplete="off"></div>
+    <div><label for="eMob">Driver mobile</label><input id="eMob" autocomplete="off"></div>
+    <div><label for="eRem">Remarks</label><input id="eRem" autocomplete="off"></div>
+    <div><label for="eGross">Gross weight (kg)</label><input id="eGross" type="number" min="0" step="0.001" inputmode="decimal"></div>
+    <div><label for="eTare">Tare weight (kg)</label><input id="eTare" type="number" min="0" step="0.001" inputmode="decimal"></div>
+  </div>
+  <p>Net: <span class="net" id="eNet">-</span></p>
+  <label for="eReason">Reason for the change (required)</label>
+  <textarea id="eReason" maxlength="300" placeholder="e.g. Driver name was typed wrongly"></textarea>
+  <p class="err" id="eErr"></p>
+  <div class="actions"><button type="button" class="secondary" id="eCancel">Cancel</button><button type="button" class="primary" id="eSave">Send change to the PC</button></div>
+</form></dialog>
+
+<dialog id="delDlg"><form class="dlg" method="dialog" id="delForm" novalidate>
+  <h2>Delete this slip?</h2>
+  <p id="delSub"></p>
+  <div class="warnbox">The PC removes the slip and its print records for good at its next sync, and they leave this portal as well. This cannot be undone. The PC keeps one audit record saying who deleted the slip, when and why.</div>
+  <label for="dReason">Reason for deleting (required)</label>
+  <textarea id="dReason" maxlength="300" placeholder="e.g. Entered by mistake, vehicle never came in"></textarea>
+  <p class="err" id="dErr"></p>
+  <div class="actions"><button type="button" class="secondary" id="dCancel">Keep the slip</button><button type="button" class="danger" id="dSave">Delete the slip</button></div>
+</form></dialog>
+
+<dialog id="userDlg"><form class="dlg" method="dialog" id="userForm" novalidate>
+  <h2 id="usrTitle">Edit user</h2>
+  <div class="row">
+    <div><label for="xName">Name</label><input id="xName" autocomplete="off"></div>
+    <div><label for="xRole">Role</label><select id="xRole"></select></div>
+  </div>
+  <label>Locations / projects (none ticked = all of yours)</label>
+  <div class="sites" id="xSites"></div>
+  <p class="err" id="xErr"></p>
+  <div class="actions"><button type="button" class="secondary" id="xCancel">Cancel</button><button type="button" class="primary" id="xSave">Save</button></div>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+
+<!-- Logic with no page access: sign-in name, slip changes, sheet reading. -->
+<script>
+window.PortalLogic = (function () {
+  'use strict';
+  var LOGIN_DOMAIN = 'w360-portal.example.com';
+
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function txt(x) { if (x == null) return ''; if (typeof x === 'object') return x.value != null ? String(x.value) : (x.name != null ? String(x.name) : JSON.stringify(x)); return String(x); }
+  function kgOf(x) { if (x == null) return null; if (typeof x === 'number') return x; if (typeof x === 'object') { if (typeof x.kilograms === 'number') return x.kilograms; for (var k in x) { var r = kgOf(x[k]); if (r != null) return r; } } return null; }
+
+  // A username is turned into an internal address for the sign-in; an old account made with an email keeps using it.
+  function loginEmail(login) { var v = String(login == null ? '' : login).trim().toLowerCase(); return v.indexOf('@') >= 0 ? v : v + '@' + LOGIN_DOMAIN; }
+  function validUsername(u) { return /^[a-z0-9._-]{3,32}$/.test(String(u == null ? '' : u).trim().toLowerCase()); }
+
+  var LABEL = { vehicleNumber: 'Vehicle', materialId: 'Waste type', partyId: 'Supplier / customer', sourceId: 'Source', destinationId: 'Destination', driverName: 'Driver', driverMobile: 'Driver mobile', remarks: 'Remarks', grossKg: 'Gross weight', tareKg: 'Tare weight' };
+
+  function normVeh(s) { return String(s == null ? '' : s).toUpperCase().replace(/[\s\-./]/g, ''); }
+  function idOf(v) { return v ? String(v).toLowerCase() : ''; }
+  function strOf(v) { return v == null ? '' : String(v).trim(); }
+  function parseKg(label, v) {
+    var s = strOf(v);
+    if (!/^\d+(\.\d{1,3})?$/.test(s)) throw new Error(label + ' must be a number of 0 or more, with at most 3 decimals.');
+    return Number(s);
+  }
+
+  // What changed between the slip as it is now (payload p) and the form (f). Only changed fields are sent;
+  // a field sent as null is cleared. Throws a message the user can act on.
+  function slipChanges(p, f) {
+    var c = {}, veh = strOf(f.vehicleNumber);
+    if (!veh) throw new Error('Enter the vehicle number.');
+    if (normVeh(veh) !== normVeh(txt(p.vehicleNumber))) c.vehicleNumber = veh;
+    if (!f.materialId) throw new Error('Choose the waste type.');
+    if (idOf(f.materialId) !== idOf(p.materialId)) c.materialId = f.materialId;
+    ['partyId', 'sourceId', 'destinationId'].forEach(function (k) { if (idOf(f[k]) !== idOf(p[k])) c[k] = f[k] ? f[k] : null; });
+    ['driverName', 'driverMobile', 'remarks'].forEach(function (k) { if (strOf(f[k]) !== strOf(p[k])) c[k] = strOf(f[k]) || null; });
+    var g = kgOf(p.grossReading), t = kgOf(p.tareReading), ng = g, nt = t;
+    if (g != null) { ng = parseKg('Gross weight', f.grossKg); if (ng !== g) c.grossKg = ng; }
+    if (t != null) { nt = parseKg('Tare weight', f.tareKg); if (nt !== t) c.tareKg = nt; }
+    if (ng != null && nt != null && ng < nt) throw new Error('Gross weight cannot be less than tare weight.');
+    return c;
+  }
+  // Can this party be used on a slip of this direction? Inward needs a supplier, outward a customer; "Both" fits either.
+  function partyUsable(roles, direction) {
+    var need = direction === 'Outward' ? 2 : 1, r = String(roles == null ? '' : roles).trim();
+    if (!r) return true;
+    if (/^\d+$/.test(r)) return (Number(r) & need) !== 0;
+    if (r.indexOf('Both') >= 0) return true;
+    return r.indexOf(need === 2 ? 'Customer' : 'Supplier') >= 0;
+  }
+  function describeChanges(changes) { return Object.keys(changes || {}).map(function (k) { return LABEL[k] || k; }).join(', '); }
+
+  // ---- sheets of master records ----
+  var ENT = {
+    vehicle: { label: 'Vehicle', req: 'number', fields: [['number', 'Vehicle no.'], ['type', 'Vehicle type'], ['driver', 'Driver'], ['mobile', 'Mobile'], ['owner', 'Owner'], ['tareKg', 'Tare (kg)']],
+      alias: { number: ['vehicleno', 'vehiclenumber', 'number', 'vehicle', 'regno', 'registration', 'registrationno'], type: ['vehicletype', 'type'], driver: ['driver', 'drivername'], mobile: ['mobile', 'drivermobile', 'phone', 'mobileno'], owner: ['owner', 'ownername'], tareKg: ['tare', 'tarekg', 'tareweight', 'storedtare'] },
+      sample: [['Vehicle No', 'Vehicle Type', 'Driver', 'Mobile', 'Owner', 'Tare (kg)'], ['UP85AB1234', 'Tipper', 'Ramesh', '9000011111', 'ABC Transport', '9870']] },
+    material: { label: 'Waste type', req: 'name', fields: [['name', 'Waste type'], ['code', 'Code (optional)'], ['category', 'Category (optional)']],
+      alias: { name: ['wastetype', 'waste', 'name', 'material', 'materialname', 'wastename'], code: ['code', 'wastecode', 'materialcode'], category: ['category', 'group'] },
+      sample: [['Code', 'Waste Type', 'Category'], ['WET', 'Wet waste', 'Organic']] },
+    vehicle_type: { label: 'Vehicle type', req: 'name', fields: [['name', 'Vehicle type'], ['code', 'Code (optional)'], ['defaultTareKg', 'Default tare kg']],
+      alias: { name: ['vehicletype', 'type', 'name', 'typename'], code: ['code', 'typecode'], defaultTareKg: ['defaulttare', 'defaulttarekg', 'tare', 'tarekg'] },
+      sample: [['Code', 'Vehicle Type', 'Default Tare (kg)'], ['TIPPER', 'Tipper', '6500']] },
+    source: { label: 'Source / area', req: 'name', fields: [['name', 'Name'], ['code', 'Code (optional)'], ['location', 'Location (optional)']],
+      alias: { name: ['name', 'source', 'sourcename', 'location', 'ward', 'area'], code: ['code', 'sourcecode', 'locationcode'], location: ['location', 'address', 'zone'] },
+      sample: [['Code', 'Name', 'Location'], ['W12', 'Ward 12', 'North zone']] },
+    destination: { label: 'Destination', req: 'name', fields: [['name', 'Name'], ['code', 'Code (optional)'], ['location', 'Location (optional)'], ['isDefault', 'Default? (yes)']],
+      alias: { name: ['name', 'destination', 'destinationname', 'plant', 'line'], code: ['code', 'destinationcode'], location: ['location', 'address'], isDefault: ['default', 'isdefault', 'primary'] },
+      sample: [['Code', 'Name', 'Location', 'Default'], ['MRF1', 'MRF line 1', 'Mathura', 'Yes']] }
+  };
+  function normKey(h) { return String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function parseCsv(text) {
+    var first = text.split(/\r?\n/)[0] || '', d = (first.split('\t').length > first.split(',').length) ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === d) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; rows.push(row); row = []; }
+      else cell += c;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function recordsFrom(entity, table) {
+    var def = ENT[entity], hi = table.findIndex(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+    if (hi < 0) throw new Error('There is nothing to add: the sheet is empty.');
+    var heads = table[hi].map(normKey), idx = {};
+    def.fields.forEach(function (f) { var key = f[0], found = -1; (def.alias[key] || []).some(function (a) { var j = heads.indexOf(a); if (j >= 0) { found = j; return true; } return false; }); idx[key] = found; });
+    if (idx[def.req] < 0) throw new Error('The sheet needs a column for the ' + (entity === 'vehicle' ? 'vehicle number' : 'name') + '. Expected headings like: ' + def.sample[0].join(', ') + '. Found: ' + table[hi].filter(String).join(', '));
+    if (entity === 'vehicle' && idx.type < 0) throw new Error('The sheet needs a Vehicle Type column. Expected headings like: ' + def.sample[0].join(', ') + '. Found: ' + table[hi].filter(String).join(', '));
+    if (idx.location >= 0 && idx.location === idx.name) idx.location = -1;
+    var out = [];
+    table.slice(hi + 1).forEach(function (r) {
+      var rec = { entity: entity }, any = false;
+      def.fields.forEach(function (f) { var v = idx[f[0]] >= 0 ? String(r[idx[f[0]]] == null ? '' : r[idx[f[0]]]).trim() : ''; if (v) { rec[f[0]] = v; if (f[0] === def.req) any = true; } });
+      if (entity === 'vehicle' && any && !rec.type) throw new Error('Vehicle Type is required for vehicle ' + rec.number + '.');
+      if (any) out.push(rec);
+    });
+    return out;
+  }
+
+  return { esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var L = window.PortalLogic, esc = L.esc, txt = L.txt, kgOf = L.kgOf, ENT = L.ENT;
+  var $ = function (id) { return document.getElementById(id); };
+  var sb = null, me = null, tab = 'weighments', page = 0, PAGE = 50, lastRows = [], lastCols = [], siteName = {}, rows = [], pendingBySlip = {}, lookupCache = {}, timer = null, mRows = [];
+  var ROLE = { client_admin: 'Client Admin', full_access: 'Full access', reports: 'Reports', viewer: 'Viewer' };
+  var ROLE_HELP = { full_access: 'Full access: sees entries and slip prints, edits and deletes slips, adds vehicles and other lists.', reports: 'Reports: sees entries and slip prints.', viewer: 'Viewer: sees weighment entries only.' };
+
+  function when(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(); }
+  function showErr(e) { $('err').textContent = e ? (e.message || String(e)) : ''; if (e) $('ok').textContent = ''; }
+  function showOk(m) { $('ok').textContent = m || ''; if (m) $('err').textContent = ''; }
+  async function rpc(name, args) { var r = await sb.rpc(name, args || {}); if (r.error) throw r.error; return r.data; }
+
+  var COLS = {
+    weighment_transaction: [['Slip', function (p) { return p.slipNumber; }], ['Location', function (p, r) { return siteName[r.site_id] || ''; }], ['Vehicle', function (p) { return txt(p.vehicleNumber); }],
+      ['Direction', function (p) { return p.direction; }], ['Status', function (p) { return p.status; }], ['Gross kg', function (p) { return kgOf(p.grossReading); }], ['Tare kg', function (p) { return kgOf(p.tareReading); }],
+      ['Net kg', function (p) { var g = kgOf(p.grossReading), t = kgOf(p.tareReading); return g != null && t != null ? Math.round((g - t) * 1000) / 1000 : ''; }],
+      ['Driver', function (p) { return p.driverName; }], ['Created', function (p) { return when(p.createdAtUtc); }]],
+    slip_print: [['Weighment', function (p) { return p.weighmentId; }], ['Location', function (p, r) { return siteName[r.site_id] || ''; }], ['Print no.', function (p) { return p.printNumber; }],
+      ['Output', function (p) { return p.output; }], ['Printer', function (p) { return p.printerName; }], ['Printed', function (p) { return when(p.printedAtUtc); }]]
+  };
+
+  // ---------- connection details ----------
+  function b64decode(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
+  (function readLink() {
+    var m = /[#&]c=([^&]+)/.exec(location.hash || '');
+    if (!m) return;
+    try { var c = JSON.parse(b64decode(m[1])); if (c.u && c.k) { localStorage.setItem('w360.portal.url', c.u); localStorage.setItem('w360.portal.key', c.k); } } catch (e) { /* ignore a damaged link */ }
+    history.replaceState(null, '', location.pathname);
+  })();
+  var url0 = localStorage.getItem('w360.portal.url') || '', key0 = localStorage.getItem('w360.portal.key') || '';
+  $('url').value = url0; $('key').value = key0;
+  if (!url0 || !key0) $('cfgBox').hidden = false;
+
+  $('signin').onclick = async function () {
+    $('loginErr').textContent = '';
+    try {
+      var url = $('url').value.trim(), key = $('key').value.trim(), name = $('login-name').value.trim();
+      if (!url || !key) { $('cfgBox').hidden = false; throw new Error('Open the portal link from your administrator first.'); }
+      if (!name || !$('password').value) throw new Error('Enter your username and password.');
+      localStorage.setItem('w360.portal.url', url); localStorage.setItem('w360.portal.key', key);
+      sb = window.supabase.createClient(url, key);
+      var r = await sb.auth.signInWithPassword({ email: L.loginEmail(name), password: $('password').value });
+      if (r.error) throw new Error(/invalid login/i.test(r.error.message || '') ? 'Wrong username or password.' : r.error.message);
+      await start();
+    } catch (e) { $('loginErr').textContent = e.message || String(e); }
+  };
+  $('password').onkeydown = function (e) { if (e.key === 'Enter') $('signin').click(); };
+  $('login-name').onkeydown = function (e) { if (e.key === 'Enter') $('password').focus(); };
+  $('signout').onclick = async function () { stopTimer(); await sb.auth.signOut(); location.reload(); };
+
+  async function start() {
+    try { me = await rpc('w360_portal_me'); }
+    catch (e) { await sb.auth.signOut(); throw new Error('This login has no portal access. Ask your administrator.'); }
+    me.sites.forEach(function (s) { siteName[s.id] = s.name || s.code; });
+    $('login').hidden = true; $('app').hidden = false;
+    $('company').textContent = me.client_name || 'Company'; $('who').textContent = (me.name ? me.name + ' (' + me.username + ')' : me.username);
+    $('roleBadge').textContent = (ROLE[me.role] || me.role).toUpperCase();
+    $('scope').textContent = me.all_sites ? 'All locations' : me.sites.map(function (s) { return s.name; }).join(', ');
+    $('tabSlips').hidden = !(me.role === 'client_admin' || me.role === 'full_access' || me.role === 'reports');
+    $('tabMasters').hidden = $('tabRequests').hidden = !me.can_write;
+    $('tabUsers').hidden = !me.can_manage_users;
+    var sel = $('site'), opts = me.sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name || s.code) + '</option>'; }).join('');
+    sel.innerHTML = '<option value="">' + (me.all_sites ? 'All locations' : 'All my locations') + '</option>' + opts;
+    $('siteBox').hidden = me.sites.length <= 1;
+    await show('weighments');
+  }
+
+  // ---------- tabs ----------
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  $('tabs').onclick = function (e) { var b = e.target.closest('button'); if (b) { page = 0; show(b.dataset.tab); } };
+  async function show(t) {
+    tab = t; showErr(null); stopTimer();
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
+    $('tab-weighments').hidden = !(t === 'weighments' || t === 'slips');
+    ['masters', 'requests', 'users'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    try {
+      if (t === 'users') await renderUsers();
+      else if (t === 'masters') await renderMasters();
+      else if (t === 'requests') { await renderRequests(); timer = setInterval(function () { if (tab === 'requests') renderRequests().catch(function () {}); }, 8000); }
+      else await renderEntries();
+    } catch (e) { showErr(e); }
+  }
+
+  // ---------- entries ----------
+  function dayStart(v) { return v ? new Date(v + 'T00:00:00').toISOString() : null; }
+  function dayEnd(v) { if (!v) return null; var d = new Date(v + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.toISOString(); }
+  async function renderEntries() {
+    var type = tab === 'slips' ? 'slip_print' : 'weighment_transaction', canAct = me.can_write && type === 'weighment_transaction';
+    rows = await rpc('w360_portal_entries', { p_type: type, p_search: $('search').value, p_site_id: $('site').value || null, p_from: dayStart($('from').value), p_to: dayEnd($('to').value), p_limit: PAGE, p_offset: page * PAGE });
+    pendingBySlip = {};
+    if (canAct) {
+      try { (await rpc('w360_portal_requests')).forEach(function (q) { if (q.status === 'pending' && q.payload && q.payload.weighmentId) pendingBySlip[String(q.payload.weighmentId).toLowerCase()] = q.kind; }); } catch (e) { /* the list still works without the marks */ }
+    }
+    var defs = COLS[type];
+    lastCols = defs.map(function (d) { return d[0]; });
+    lastRows = rows.map(function (r) { return defs.map(function (d) { var v = d[1](r.payload, r); return v == null ? '' : v; }); });
+    $('table').innerHTML = '<table><thead><tr>' + lastCols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + (canAct ? '<th></th>' : '') + '</tr></thead><tbody>' +
+      (lastRows.length ? lastRows.map(function (r, i) {
+        var row = rows[i], wait = pendingBySlip[String(row.entity_id).toLowerCase()], cancelled = row.payload.status === 'Cancelled';
+        var acts = !canAct ? '' : '<td>' + (wait ? '<span class="pill wait">' + (wait === 'delete_weighment' ? 'delete' : 'edit') + ' waiting for the PC</span>'
+          : (cancelled ? '<span class="muted">cancelled</span> ' : '<button class="secondary small" data-a="edit" data-i="' + i + '">Edit</button> ') + '<button class="secondary small" data-a="del" data-i="' + i + '">Delete</button>') + '</td>';
+        return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + acts + '</tr>';
+      }).join('') : '<tr><td colspan="' + (lastCols.length + (canAct ? 1 : 0)) + '" class="muted">No entries.</td></tr>') + '</tbody></table>';
+    var total = rows.length ? Number(rows[0].total) : 0;
+    $('pageInfo').textContent = total ? ('Showing ' + (page * PAGE + 1) + '–' + (page * PAGE + rows.length) + ' of ' + total) : 'No records';
+    $('prev').disabled = page === 0; $('next').disabled = (page + 1) * PAGE >= total;
+  }
+  $('go').onclick = function () { page = 0; show(tab); };
+  $('search').onkeydown = function (e) { if (e.key === 'Enter') $('go').click(); };
+  $('prev').onclick = function () { if (page > 0) { page--; show(tab); } };
+  $('next').onclick = function () { page++; show(tab); };
+  $('csv').onclick = function () {
+    function cell(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var csv = [lastCols].concat(lastRows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'entries.csv'; a.click();
+  };
+  $('table').onclick = async function (e) {
+    var b = e.target.closest('button'); if (!b || !b.dataset.a) return;
+    showErr(null);
+    try { if (b.dataset.a === 'edit') await openEdit(+b.dataset.i); else if (b.dataset.a === 'del') openDelete(+b.dataset.i); } catch (err) { showErr(err); }
+  };
+
+  // Pressing Enter in a field must not close a dialog (a method=dialog form would) and lose what was typed.
+  ['editForm', 'delForm', 'userForm'].forEach(function (id) { $(id).onsubmit = function (e) { e.preventDefault(); }; });
+
+  // ---------- edit a slip ----------
+  var editing = null;
+  function options(list, selected, none) {
+    var html = none ? '<option value="">' + esc(none) + '</option>' : '';
+    list.forEach(function (o) { html += '<option value="' + esc(o.id) + '"' + (String(o.id).toLowerCase() === String(selected || '').toLowerCase() ? ' selected' : '') + '>' + esc(o.label) + '</option>'; });
+    return html;
+  }
+  function labelOf(p) { var n = txt(p.name), c = txt(p.code); return n && c && n !== c ? n + ' (' + c + ')' : (n || c); }
+  async function lookupsFor(row) {
+    var key = String(row.installation_id);
+    if (!lookupCache[key]) {
+      var data = await rpc('w360_portal_lookups', { p_installation_id: row.installation_id }), by = { material: [], party: [], source: [], destination: [] };
+      data.forEach(function (d) { if (by[d.entity_type]) by[d.entity_type].push({ id: d.entity_id, label: labelOf(d.payload), active: d.payload.isActive !== false, roles: txt(d.payload.roles) }); });
+      lookupCache[key] = by;
+    }
+    return lookupCache[key];
+  }
+  function usable(list, selected) { return list.filter(function (o) { return o.active || String(o.id).toLowerCase() === String(selected || '').toLowerCase(); }); }
+  async function openEdit(i) {
+    var row = rows[i], p = row.payload;
+    if (p.status === 'Cancelled') throw new Error('A cancelled slip cannot be edited.');
+    var lk = await lookupsFor(row);
+    editing = row;
+    $('editTitle').textContent = 'Edit slip ' + (p.slipNumber || '');
+    $('editSub').textContent = (siteName[row.site_id] || '') + ' · ' + (p.direction || '') + ' · ' + (p.status || '') + ' · revision ' + row.revision;
+    $('eVeh').value = txt(p.vehicleNumber);
+    $('eMat').innerHTML = options(usable(lk.material, p.materialId), p.materialId);
+    $('eParty').innerHTML = options(usable(lk.party, p.partyId).filter(function (o) { return L.partyUsable(o.roles, p.direction) || String(o.id).toLowerCase() === String(p.partyId || '').toLowerCase(); }), p.partyId, '(none)');
+    $('eSrc').innerHTML = options(usable(lk.source, p.sourceId), p.sourceId, '(none)');
+    $('eDst').innerHTML = options(usable(lk.destination, p.destinationId), p.destinationId, '(none)');
+    $('eDrv').value = p.driverName || ''; $('eMob').value = p.driverMobile || ''; $('eRem').value = p.remarks || '';
+    var g = kgOf(p.grossReading), t = kgOf(p.tareReading);
+    $('eGross').value = g == null ? '' : g; $('eGross').disabled = g == null;
+    $('eTare').value = t == null ? '' : t; $('eTare').disabled = t == null;
+    $('eReason').value = ''; $('eErr').textContent = ''; netPreview();
+    $('editDlg').showModal();
+  }
+  function netPreview() {
+    var g = parseFloat($('eGross').value), t = parseFloat($('eTare').value);
+    $('eNet').textContent = isNaN(g) || isNaN(t) ? '-' : (Math.round((g - t) * 1000) / 1000) + ' kg';
+  }
+  $('eGross').oninput = $('eTare').oninput = netPreview;
+  $('eCancel').onclick = function () { $('editDlg').close(); };
+  $('eSave').onclick = async function () {
+    $('eErr').textContent = '';
+    try {
+      var p = editing.payload;
+      var changes = L.slipChanges(p, { vehicleNumber: $('eVeh').value, materialId: $('eMat').value, partyId: $('eParty').value, sourceId: $('eSrc').value, destinationId: $('eDst').value,
+        driverName: $('eDrv').value, driverMobile: $('eMob').value, remarks: $('eRem').value, grossKg: $('eGross').value, tareKg: $('eTare').value });
+      if (!Object.keys(changes).length) throw new Error('Nothing was changed.');
+      var reason = $('eReason').value.trim();
+      if (reason.length < 3) throw new Error('Enter the reason for the change.');
+      $('eSave').disabled = true;
+      await rpc('w360_portal_queue_slip_edit', { p_weighment_id: editing.entity_id, p_expected_revision: editing.revision, p_changes: changes, p_reason: reason });
+      $('editDlg').close();
+      showOk('Change sent for slip ' + (p.slipNumber || '') + ' (' + L.describeChanges(changes) + '). The PC applies it at its next sync; follow it under Requests.');
+      await renderEntries();
+    } catch (e) { $('eErr').textContent = e.message || String(e); }
+    finally { $('eSave').disabled = false; }
+  };
+
+  // ---------- delete a slip ----------
+  var deleting = null;
+  function openDelete(i) {
+    var row = rows[i], p = row.payload, g = kgOf(p.grossReading), t = kgOf(p.tareReading);
+    deleting = row;
+    $('delSub').innerHTML = 'Slip <b>' + esc(p.slipNumber) + '</b> · vehicle <b>' + esc(txt(p.vehicleNumber)) + '</b>' + (g != null && t != null ? ' · net <b>' + esc(Math.round((g - t) * 1000) / 1000) + ' kg</b>' : '') + ' · ' + esc(when(p.createdAtUtc));
+    $('dReason').value = ''; $('dErr').textContent = '';
+    $('delDlg').showModal();
+  }
+  $('dCancel').onclick = function () { $('delDlg').close(); };
+  $('dSave').onclick = async function () {
+    $('dErr').textContent = '';
+    try {
+      var reason = $('dReason').value.trim();
+      if (reason.length < 3) throw new Error('Enter the reason for deleting the slip.');
+      $('dSave').disabled = true;
+      await rpc('w360_portal_queue_slip_delete', { p_weighment_id: deleting.entity_id, p_expected_revision: deleting.revision, p_reason: reason });
+      $('delDlg').close();
+      showOk('Delete request sent for slip ' + (deleting.payload.slipNumber || '') + '. The PC removes it at its next sync; follow it under Requests.');
+      await renderEntries();
+    } catch (e) { $('dErr').textContent = e.message || String(e); }
+    finally { $('dSave').disabled = false; }
+  };
+
+  // ---------- requests ----------
+  var reqs = [];
+  async function renderRequests() {
+    reqs = await rpc('w360_portal_requests');
+    var STATUS = { pending: ['wait', 'waiting for the PC'], done: ['on', 'done'], failed: ['off', 'refused by the PC'], cancelled: ['', 'cancelled'] };
+    $('reqTable').innerHTML = '<table><thead><tr><th>Asked</th><th>Request</th><th>Slip</th><th>By</th><th>Reason</th><th>Result</th><th></th></tr></thead><tbody>' +
+      (reqs.length ? reqs.map(function (q, i) {
+        var pl = q.payload || {}, st = STATUS[q.status] || ['', q.status];
+        var what = q.kind === 'delete_weighment' ? 'Delete slip' : 'Edit slip' + (pl.changes ? ': ' + L.describeChanges(pl.changes) : '');
+        return '<tr><td>' + esc(when(q.created_at)) + '</td><td class="wrapcell">' + esc(what) + '</td><td>' + esc(pl.slip || '') + '</td><td>' + esc(pl.requestedBy || '') + '</td><td class="wrapcell">' + esc(pl.reason || '') + '</td>' +
+          '<td class="wrapcell"><span class="pill ' + st[0] + '">' + esc(st[1]) + '</span>' + (q.detail ? ' ' + esc(q.detail) : '') + '</td>' +
+          '<td>' + (q.status === 'pending' ? '<button class="secondary small" data-i="' + i + '">Cancel</button>' : '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="7" class="muted">No requests yet.</td></tr>') + '</tbody></table>';
+  }
+  $('reqTable').onclick = async function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    showErr(null);
+    try { await rpc('w360_portal_cancel_request', { p_id: reqs[+b.dataset.i].id }); showOk('Request cancelled.'); await renderRequests(); } catch (err) { showErr(err); }
+  };
+
+  // ---------- add vehicles and other lists ----------
+  function drawFields() {
+    var def = ENT[$('mEntity').value];
+    $('mFields').innerHTML = def.fields.map(function (f) { return '<div><label>' + esc(f[1]) + '</label><input data-f="' + f[0] + '" autocomplete="off"></div>'; }).join('');
+    $('mHelp').textContent = 'Columns: ' + def.sample[0].join(', ') + '. Headings can be in any order; other columns are ignored. Missing codes are made from the names.';
+    mRows = []; $('mPreview').textContent = ''; $('mSend').disabled = true; $('mFile').value = ''; $('mPaste').value = '';
+  }
+  async function renderMasters() {
+    $('mSite').innerHTML = '<option value="">' + (me.all_sites ? 'All locations' : 'All my locations') + '</option>' + me.sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name || s.code) + '</option>'; }).join('');
+    drawFields();
+    await renderMasterStatus();
+    timer = setInterval(function () { if (tab === 'masters') renderMasterStatus().catch(function () {}); }, 8000);
+  }
+  async function renderMasterStatus() {
+    var s = await rpc('w360_portal_master_status'), f = s.failures || [];
+    $('mProgress').innerHTML = '<p>Waiting for a PC: <b>' + esc(s.pending || 0) + '</b> · Added: <b class="okt">' + esc(s.done || 0) + '</b> · Refused: <b class="' + ((s.failed || 0) ? 'err' : '') + '">' + esc(s.failed || 0) + '</b></p>' +
+      (f.length ? '<h2 style="margin-top:14px">Records a PC could not add</h2><table><thead><tr><th>Type</th><th>Record</th><th>Reason</th></tr></thead><tbody>' +
+        f.map(function (r) { return '<tr><td>' + esc((ENT[r.entity] || {}).label || r.entity) + '</td><td>' + esc(r.label || '') + '</td><td class="wrapcell">' + esc(r.detail || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '');
+  }
+  async function sendRecords(items) {
+    var sent = 0, site = $('mSite').value ? [$('mSite').value] : [];
+    for (var i = 0; i < items.length; i += 200) sent += await rpc('w360_portal_queue_masters', { p_site_ids: site, p_items: items.slice(i, i + 200) });
+    return sent;
+  }
+  $('mEntity').onchange = drawFields;
+  $('mAdd').onclick = async function () {
+    var m = $('mMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      var rec = { entity: $('mEntity').value };
+      $('mFields').querySelectorAll('input').forEach(function (i) { if (i.value.trim()) rec[i.dataset.f] = i.value.trim(); });
+      if (!rec[ENT[rec.entity].req]) throw new Error('Fill in ' + (rec.entity === 'vehicle' ? 'the vehicle number' : 'the name') + '.');
+      if (rec.entity === 'vehicle' && !rec.type) throw new Error('Fill in the vehicle type.');
+      var n = await sendRecords([rec]);
+      m.className = 'okt'; m.textContent = 'Sent to ' + n + ' PC(s). They add it at their next sync.';
+      $('mFields').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+      await renderMasterStatus();
+    } catch (e) { m.textContent = e.message || String(e); }
+  };
+  function readSheet(text) {
+    var m = $('mMsg'); m.className = 'err'; m.textContent = ''; mRows = []; $('mSend').disabled = true; $('mPreview').textContent = '';
+    if (!text || !text.trim()) return;
+    try {
+      mRows = L.recordsFrom($('mEntity').value, L.parseCsv(text.replace(/^\ufeff/, '')));
+      if (!mRows.length) throw new Error('No records found.');
+      $('mPreview').textContent = mRows.length + ' ' + ENT[$('mEntity').value].label.toLowerCase() + ' record(s) found.';
+      $('mSend').disabled = false;
+    } catch (e) { m.textContent = e.message || String(e); }
+  }
+  $('mFile').onchange = async function () { var f = this.files[0]; if (!f) return; var t = await f.text(); $('mPaste').value = t; readSheet(t); };
+  $('mPaste').oninput = function () { readSheet(this.value); };
+  $('mSend').onclick = async function () {
+    var m = $('mMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      if (!confirm('Add ' + mRows.length + ' record(s) to the PCs of ' + ($('mSite').selectedOptions[0] ? $('mSite').selectedOptions[0].textContent : 'your locations') + '?')) return;
+      $('mSend').disabled = true;
+      var n = await sendRecords(mRows);
+      m.className = 'okt'; m.textContent = n + ' request(s) sent. Watch the progress below: each PC adds them at its next syncs.';
+      mRows = []; $('mFile').value = ''; $('mPaste').value = ''; $('mPreview').textContent = '';
+      await renderMasterStatus();
+    } catch (e) { m.textContent = e.message || String(e); $('mSend').disabled = false; }
+  };
+  $('mTemplate').onclick = function () {
+    function q(v) { v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var out = ENT[$('mEntity').value].sample.map(function (r) { return r.map(q).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out], { type: 'text/csv' })); a.download = $('mEntity').value + '-template.csv'; a.click();
+  };
+  $('mRefresh').onclick = function () { renderMasterStatus().catch(showErr); };
+  $('mCancel').onclick = async function () {
+    try { if (!confirm('Cancel all records still waiting for a PC?')) return; var n = await rpc('w360_portal_cancel_masters'); $('mMsg').className = 'okt'; $('mMsg').textContent = n + ' waiting record(s) cancelled.'; await renderMasterStatus(); } catch (e) { showErr(e); }
+  };
+
+  // ---------- users (client admin) ----------
+  function siteChecks(boxId, selected) {
+    $(boxId).innerHTML = me.sites.map(function (s) { return '<label><input type="checkbox" value="' + esc(s.id) + '"' + (selected && selected.indexOf(s.id) >= 0 ? ' checked' : '') + '> ' + esc(s.name || s.code) + '</label>'; }).join('') || '<span class="muted">No locations yet.</span>';
+  }
+  function picked(boxId) { return Array.prototype.map.call($(boxId).querySelectorAll('input:checked'), function (i) { return i.value; }); }
+  function siteText(ids) { return ids && ids.length ? ids.map(function (i) { return siteName[i] || '?'; }).join(', ') : 'All'; }
+  function roleOptions(selected) { return ['full_access', 'reports', 'viewer'].map(function (k) { return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + esc(ROLE[k]) + '</option>'; }).join(''); }
+  $('uRole').onchange = function () { $('uRoleHelp').textContent = ROLE_HELP[$('uRole').value] || ''; };
+
+  var users = [], editUser = null;
+  async function renderUsers() {
+    siteChecks('uSites');
+    $('uRole').innerHTML = roleOptions('viewer'); $('uRole').onchange();
+    users = await rpc('w360_portal_users');
+    $('userTable').innerHTML = '<table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Locations</th><th>Status</th><th></th></tr></thead><tbody>' +
+      users.map(function (u, i) {
+        var own = u.role === 'client_admin';
+        return '<tr><td>' + esc(u.display_name) + '</td><td>' + esc(u.username || u.email) + '</td><td>' + esc(ROLE[u.role] || u.role) + '</td><td>' + esc(siteText(u.site_ids)) + '</td>' +
+          '<td><span class="pill ' + (u.active ? 'on' : 'off') + '">' + (u.active ? 'active' : 'disabled') + '</span></td>' +
+          '<td>' + (own ? '' : '<button class="secondary small" data-a="edit" data-i="' + i + '">Edit</button> <button class="secondary small" data-a="toggle" data-i="' + i + '">' + (u.active ? 'Disable' : 'Enable') + '</button> <button class="secondary small" data-a="pw" data-i="' + i + '">Reset password</button>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  $('uCreate').onclick = async function () {
+    $('uOk').textContent = ''; showErr(null);
+    try {
+      var login = $('uLogin').value.trim().toLowerCase();
+      if (!L.validUsername(login)) throw new Error('The username must be 3-32 letters, digits, dot, underscore or dash.');
+      await rpc('w360_portal_create_user', { p_username: login, p_password: $('uPass').value, p_name: $('uName').value, p_role: $('uRole').value, p_site_ids: picked('uSites') });
+      $('uOk').textContent = 'User created. Give them the username "' + login + '" and the password.';
+      $('uName').value = $('uLogin').value = $('uPass').value = '';
+      await renderUsers();
+    } catch (e) { showErr(e); }
+  };
+  $('userTable').onclick = async function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var u = users[+b.dataset.i]; showErr(null);
+    try {
+      if (b.dataset.a === 'toggle') { await rpc('w360_portal_set_user_active', { p_user_id: u.user_id, p_active: !u.active }); await renderUsers(); }
+      if (b.dataset.a === 'pw') { var p = prompt('New password for ' + (u.username || u.email) + ' (min 8 characters):'); if (p) { await rpc('w360_portal_reset_password', { p_user_id: u.user_id, p_password: p }); showOk('Password changed.'); } }
+      if (b.dataset.a === 'edit') {
+        editUser = u;
+        $('usrTitle').textContent = 'Edit ' + (u.username || u.email);
+        $('xName').value = u.display_name || ''; $('xRole').innerHTML = roleOptions(u.role); siteChecks('xSites', u.site_ids || []); $('xErr').textContent = '';
+        $('userDlg').showModal();
+      }
+    } catch (err) { showErr(err); }
+  };
+  $('xCancel').onclick = function () { $('userDlg').close(); };
+  $('xSave').onclick = async function () {
+    $('xErr').textContent = '';
+    try {
+      await rpc('w360_portal_update_user', { p_user_id: editUser.user_id, p_name: $('xName').value, p_role: $('xRole').value, p_site_ids: picked('xSites') });
+      $('userDlg').close(); showOk('User saved.'); await renderUsers();
+    } catch (e) { $('xErr').textContent = e.message || String(e); }
+  };
+
+  // ---------- resume ----------
+  (async function () {
+    if (!url0 || !key0) return;
+    try { sb = window.supabase.createClient(url0, key0); var s = await sb.auth.getSession(); if (s.data.session) await start(); } catch (e) { $('loginErr').textContent = e.message || ''; }
+  })();
+})();
+</script>
+</body>
+</html>

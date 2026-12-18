@@ -70,7 +70,7 @@ Slip numbers come from `SlipNumberFormat`, for example `{PREFIX}/{YYYY}/{INST}/{
 | Enums | Stored by **name**, so reordering an enum can never reinterpret old rows. |
 | Naming | snake_case tables and columns, matching the future Postgres schema. Owned value-object columns are prefixed with their navigation name, e.g. `address_line1`, `license_status`. |
 | Concurrency | `revision` is an optimistic concurrency token on clients, sites, installations, users, weighments and configuration profiles. |
-| Immutability | Triggers make `audit_entries` append-only and stop `weighment_transactions` from being deleted. `WeighmentDbContext` enforces the same rules in code. |
+| Immutability | Triggers make `audit_entries` append-only and stop `weighment_transactions` and `slip_prints` from being deleted. `WeighmentDbContext` enforces the same rules in code. The one exception is a deletion ordered from the web portal (see Security rules): the delete triggers stand down only for a weighment listed in `purge_authorisations`, which exists only inside that one transaction. |
 | Configuration | One row per client in `configuration_profiles`, holding the canonical JSON document. |
 | Identity | `local_installation` has one row (`id = 1`, enforced by a CHECK constraint). It records which client, site and installation this database belongs to. |
 
@@ -126,7 +126,8 @@ transport (Serial | TCP | Simulator) → FrameSplitter → RegexFrameParser → 
 ## Security rules (all phases)
 
 - The Supabase service-role key is never shipped in the desktop app. The desktop uses an installation-scoped identity with RLS-restricted access (Phase 7).
-- The desktop app never deletes verified transactions. Cancellation is a status change with a mandatory reason and an audit entry.
+- Operators in the desktop app never delete verified transactions. Cancellation is a status change with a mandatory reason and an audit entry.
+- **One deliberate exception:** a portal user with the Full access (or Client Admin) role can have a slip removed completely, and can correct its details and weights, from the web. The request goes to the PC that holds the slip (`edit_weighment` / `delete_weighment` in the request queue); the PC refuses it if the slip changed since the page was opened, applies it with its own rules, and writes an audit entry (`WeighmentAmended` / `WeighmentDeleted`) with the portal username and the reason. A delete audit entry keeps the whole slip as it was, and the audit trail itself stays append-only.
 
 ## Cloud sync (Phase 7)
 
