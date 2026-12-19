@@ -20,6 +20,16 @@
     <!-- Filters -->
     <WrapPanel Grid.Row="0" Orientation="Horizontal">
       <StackPanel Margin="0,0,12,8">
+        <TextBlock Text="Date from" />
+        <DatePicker AutomationProperties.Name="From date" SelectedDate="{Binding FromDate}" Width="130"
+                    ToolTip="The first day to include (the whole day). Leave empty for no start date." />
+      </StackPanel>
+      <StackPanel Margin="0,0,12,8">
+        <TextBlock Text="Date to" />
+        <DatePicker AutomationProperties.Name="To date" SelectedDate="{Binding ToDate}" Width="130"
+                    ToolTip="The last day to include (the whole day). Leave empty for no end date." />
+      </StackPanel>
+      <StackPanel Margin="0,0,12,8">
         <TextBlock Text="Vehicle type" />
         <ComboBox AutomationProperties.Name="Vehicle type filter" ItemsSource="{Binding VehicleTypes}" SelectedItem="{Binding SelectedVehicleType}" Width="200" />
       </StackPanel>

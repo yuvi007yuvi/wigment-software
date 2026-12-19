@@ -15,7 +15,7 @@ public class ReportRendererTests
         "Weighment report",
         "Sample Recycling Pvt Ltd",
         "S1 – Main MRF",
-        "Vehicle type: All vehicle types · Slip no: all slip numbers · Status: All (cancelled shown)",
+        "Date: 01-12-2026 to 19-12-2026 · Vehicle type: All vehicle types · Slip no: all slip numbers · Status: All (cancelled shown)",
         "kg",
         kg => kg.ToString("0", CultureInfo.InvariantCulture),
         t => t?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,

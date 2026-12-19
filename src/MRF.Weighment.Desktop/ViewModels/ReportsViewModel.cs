@@ -106,7 +106,7 @@ public sealed class ReportTypeTotalRow
 }
 
 /// <summary>
-/// The Reports screen: a detailed report of the site's slips by vehicle type and slip number range, with
+/// The Reports screen: a detailed report of the site's slips by date, vehicle type and slip number range, with
 /// totals, that can be printed or saved to Excel straight from the screen.
 /// </summary>
 public sealed partial class ReportsViewModel : ViewModelBase
@@ -150,6 +150,9 @@ public sealed partial class ReportsViewModel : ViewModelBase
 
     public ObservableCollection<ReportTypeTotalRow> TypeTotals { get; } = [];
 
+    // Both dates start empty (no date limit), so the first report is every slip, as before; Slip History starts at today instead.
+    [ObservableProperty] private DateTime? _fromDate;
+    [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private VehicleTypeOption? _selectedVehicleType;
     [ObservableProperty] private string _fromSlip = string.Empty;
     [ObservableProperty] private string _toSlip = string.Empty;
@@ -163,13 +166,20 @@ public sealed partial class ReportsViewModel : ViewModelBase
     /// <summary>Printing and Excel need the Export reports permission; the buttons are hidden without it.</summary>
     public bool CanExport => _session.IsSignedIn && _session.Permissions.Contains(Permission.ExportReports);
 
-    /// <summary>File name offered when saving: the report date and, when one is chosen, the vehicle type.</summary>
+    /// <summary>File name offered when saving: the chosen dates (today when none) and, when one is chosen, the vehicle type.</summary>
     public string SuggestedExportName
     {
         get
         {
             var type = SelectedVehicleType?.Id is null ? string.Empty : "-" + SelectedVehicleType.Label.Replace(' ', '-');
-            var name = $"Weighment-report{type}-{DateTime.Today:yyyyMMdd}";
+            var dates = (FromDate, ToDate) switch
+            {
+                ({ } from, { } to) => $"{from:yyyyMMdd}-{to:yyyyMMdd}",
+                ({ } from, null) => $"from-{from:yyyyMMdd}",
+                (null, { } to) => $"to-{to:yyyyMMdd}",
+                _ => $"{DateTime.Today:yyyyMMdd}",
+            };
+            var name = $"Weighment-report{type}-{dates}";
             return string.Concat(name.Split(Path.GetInvalidFileNameChars())) + ".xlsx";
         }
     }
@@ -219,7 +229,17 @@ public sealed partial class ReportsViewModel : ViewModelBase
     private async Task ShowReportAsync()
     {
         StatusMessage = null;
-        var filter = new WeighmentReportFilter(SelectedVehicleType?.Id, FromSlip.Trim(), ToSlip.Trim(), SelectedStatus.Status);
+
+        if (ReportDateRange.Validate(FromDate, ToDate) is { } dateError)
+        {
+            ErrorMessage = dateError;
+            return;
+        }
+
+        // Whole days at the site, converted the way Slip History does: from the start of the From day up to the start of the day after To.
+        DateTimeOffset? fromUtc = FromDate is { } fromDay ? _format.DayRangeUtc(fromDay).StartUtc : null;
+        DateTimeOffset? toUtc = ToDate is { } toDay ? _format.DayRangeUtc(toDay).EndUtc : null;
+        var filter = new WeighmentReportFilter(SelectedVehicleType?.Id, FromSlip.Trim(), ToSlip.Trim(), SelectedStatus.Status, fromUtc, toUtc);
 
         if (SlipNumberRange.Validate(filter.FromSlip, filter.ToSlip) is { } rangeError)
         {
@@ -227,6 +247,8 @@ public sealed partial class ReportsViewModel : ViewModelBase
             return;
         }
 
+        // Worded now, from what was asked for, so print and Excel always show the filters the report on screen was run with.
+        var filterText = DescribeFilter(filter);
         WeighmentReport? report = null;
         if (!await RunAsync<WeighmentReportService>(async s => report = await s.RunAsync(filter).ConfigureAwait(true)).ConfigureAwait(true) || report is null)
         {
@@ -234,12 +256,14 @@ public sealed partial class ReportsViewModel : ViewModelBase
             return;
         }
 
-        Display(report, DescribeFilter(filter));
+        Display(report, filterText);
     }
 
     [RelayCommand]
     private void ClearFilters()
     {
+        FromDate = null;
+        ToDate = null;
         SelectedVehicleType = VehicleTypes[0];
         FromSlip = string.Empty;
         ToSlip = string.Empty;
@@ -370,7 +394,7 @@ public sealed partial class ReportsViewModel : ViewModelBase
     }
 
     private string DescribeFilter(WeighmentReportFilter filter) =>
-        $"Vehicle type: {SelectedVehicleType?.Label ?? AllVehicleTypes} · Slip no: {SlipNumberRange.Describe(filter.FromSlip, filter.ToSlip)} · Status: {SelectedStatus.Label}";
+        $"Date: {ReportDateRange.Describe(FromDate, ToDate, _format.Date)} · Vehicle type: {SelectedVehicleType?.Label ?? AllVehicleTypes} · Slip no: {SlipNumberRange.Describe(filter.FromSlip, filter.ToSlip)} · Status: {SelectedStatus.Label}";
 
     private ReportPrintInfo BuildPrintInfo()
     {

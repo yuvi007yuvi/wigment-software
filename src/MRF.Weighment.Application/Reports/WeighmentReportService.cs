@@ -15,7 +15,9 @@ public sealed record WeighmentReportQuery(
     WeighmentStatus? Status,
     string? FromSlip,
     string? ToSlip,
-    int Limit);
+    int Limit,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null);
 
 /// <summary>Matching slips in slip-number order. <see cref="Truncated"/> is true when more than the limit matched.</summary>
 public sealed record WeighmentReportData(IReadOnlyList<WeighmentReportRow> Rows, bool Truncated);
@@ -26,7 +28,7 @@ public interface IWeighmentReportQueries
 }
 
 /// <summary>
-/// The Reports screen: a detailed report of the current site's slips by vehicle type and slip-number range.
+/// The Reports screen: a detailed report of the current site's slips by date, vehicle type and slip-number range.
 /// Needs <see cref="Permission.ViewReports"/>; printing and Excel export need <see cref="Permission.ExportReports"/>.
 /// </summary>
 public sealed class WeighmentReportService
@@ -63,15 +65,20 @@ public sealed class WeighmentReportService
             throw new DomainException("report.slip_range", rangeError);
         }
 
+        if (ReportDateRange.ValidateLimits(filter.FromUtc, filter.ToUtc) is { } dateError)
+        {
+            throw new DomainException("report.date_range", dateError);
+        }
+
         var data = await _queries.QueryAsync(
-            new WeighmentReportQuery(_session.ClientId, _session.SiteId, filter.VehicleTypeId, filter.Status, filter.FromSlip, filter.ToSlip, MaxRows),
+            new WeighmentReportQuery(_session.ClientId, _session.SiteId, filter.VehicleTypeId, filter.Status, filter.FromSlip, filter.ToSlip, MaxRows, filter.FromUtc, filter.ToUtc),
             cancellationToken).ConfigureAwait(false);
 
         if (data.Truncated)
         {
             throw new DomainException(
                 "report.too_large",
-                $"More than {MaxRows:N0} slips match. Narrow the report with a vehicle type, a status or a slip number range.");
+                $"More than {MaxRows:N0} slips match. Narrow the report with a date range, a vehicle type, a status or a slip number range.");
         }
 
         return WeighmentReport.From(data.Rows);

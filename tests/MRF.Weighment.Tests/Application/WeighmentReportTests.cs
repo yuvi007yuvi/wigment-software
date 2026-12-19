@@ -213,6 +213,55 @@ public class WeighmentReportTests
     }
 
     [Fact]
+    public async Task The_date_limits_are_passed_to_the_query_untouched()
+    {
+        var (service, queries, session) = Create(UserRole.Supervisor);
+        var from = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(5.5));
+        var to = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.FromHours(5.5));
+
+        await service.RunAsync(new WeighmentReportFilter(Tipper, FromUtc: from, ToUtc: to));
+
+        Assert.Equal(1, queries.Calls);
+        Assert.Equal(from, queries.LastQuery?.FromUtc);
+        Assert.Equal(to, queries.LastQuery?.ToUtc);
+        Assert.Equal(new WeighmentReportQuery(session.ClientId, session.SiteId, Tipper, null, null, null, WeighmentReportService.MaxRows, from, to), queries.LastQuery);
+    }
+
+    [Fact]
+    public async Task One_sided_and_blank_dates_are_allowed()
+    {
+        var (service, queries, _) = Create(UserRole.Supervisor);
+        var day = new DateTimeOffset(2026, 12, 18, 18, 30, 0, TimeSpan.Zero);
+
+        await service.RunAsync(new WeighmentReportFilter(FromUtc: day));
+        Assert.Equal(day, queries.LastQuery?.FromUtc);
+        Assert.Null(queries.LastQuery?.ToUtc);
+
+        await service.RunAsync(new WeighmentReportFilter(ToUtc: day));
+        Assert.Null(queries.LastQuery?.FromUtc);
+        Assert.Equal(day, queries.LastQuery?.ToUtc);
+
+        await service.RunAsync(new WeighmentReportFilter());
+        Assert.Null(queries.LastQuery?.FromUtc);
+        Assert.Null(queries.LastQuery?.ToUtc);
+        Assert.Equal(3, queries.Calls);
+    }
+
+    [Fact]
+    public async Task A_from_date_after_the_to_date_is_refused_before_the_database_is_queried()
+    {
+        var (service, queries, _) = Create(UserRole.Supervisor);
+        var later = new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero);
+        var earlier = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => service.RunAsync(new WeighmentReportFilter(FromUtc: later, ToUtc: earlier)));
+
+        Assert.Equal("report.date_range", ex.Code);
+        Assert.Equal(ReportDateRange.OrderMessage, ex.Message);
+        Assert.Equal(0, queries.Calls);
+    }
+
+    [Fact]
     public async Task From_after_to_is_refused_before_the_database_is_queried()
     {
         var (service, queries, _) = Create(UserRole.Supervisor);

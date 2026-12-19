@@ -5,7 +5,7 @@ using MRF.Weighment.Domain.Weighing;
 namespace MRF.Weighment.LocalDatabase;
 
 /// <summary>
-/// Read-only query behind the Reports screen. The site's slips are narrowed by status in SQL; the vehicle
+/// Read-only query behind the Reports screen. The site's slips are narrowed by status and date in SQL; the vehicle
 /// type (resolved through the vehicle master) and the slip-number range are applied in memory, because slip
 /// numbers are text that needs natural ordering (see <see cref="SlipNumberRange"/>) and SQLite cannot do
 /// that. Only a few light columns per slip are read first; the full rows are read for the matches only.
@@ -45,6 +45,17 @@ public sealed class WeighmentReportQueries : IWeighmentReportQueries
         if (query.Status is { } status)
         {
             slips = slips.Where(t => t.Status == status);
+        }
+
+        // The same bounds Slip History uses: from the start of the first day, up to (not including) the start of the day after the last.
+        if (query.FromUtc is { } from)
+        {
+            slips = slips.Where(t => t.CreatedAtUtc >= from);
+        }
+
+        if (query.ToUtc is { } to)
+        {
+            slips = slips.Where(t => t.CreatedAtUtc < to);
         }
 
         var candidates = await slips

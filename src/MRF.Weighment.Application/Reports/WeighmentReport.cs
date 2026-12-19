@@ -3,10 +3,18 @@ using MRF.Weighment.Domain.Weighing;
 namespace MRF.Weighment.Application.Reports;
 
 /// <summary>
-/// What the Reports screen asks for. A blank slip bound or a null vehicle type or status means "no limit".
+/// What the Reports screen asks for. A blank slip bound, a null vehicle type, status or date limit means "no limit".
 /// Cancelled slips are only left out when a status is chosen, so the default is to show every slip.
+/// <see cref="FromUtc"/> is the start of the first day (included) and <see cref="ToUtc"/> the start of the day after the
+/// last one (excluded), exactly as Slip History does for its From and To dates.
 /// </summary>
-public sealed record WeighmentReportFilter(Guid? VehicleTypeId = null, string? FromSlip = null, string? ToSlip = null, WeighmentStatus? Status = null);
+public sealed record WeighmentReportFilter(
+    Guid? VehicleTypeId = null,
+    string? FromSlip = null,
+    string? ToSlip = null,
+    WeighmentStatus? Status = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null);
 
 /// <summary>One slip in the detailed report. Weights are exact kilograms; a weight that does not exist yet is null.</summary>
 public sealed record WeighmentReportRow(

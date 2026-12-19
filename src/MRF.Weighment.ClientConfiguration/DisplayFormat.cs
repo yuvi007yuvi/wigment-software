@@ -43,6 +43,9 @@ public sealed class DisplayFormat
             ? string.Empty
             : TimeZoneInfo.ConvertTime(utc.Value, _timeZone).ToString(_settings.DateFormat + " " + _settings.TimeFormat, CultureInfo.CurrentCulture);
 
+    /// <summary>A calendar day written in the site's date format (for example 19-12-2026).</summary>
+    public string Date(DateTime localDate) => localDate.ToString(_settings.DateFormat, CultureInfo.CurrentCulture);
+
     /// <summary>The site-local calendar day [start, end) as UTC instants, for date filters.</summary>
     public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) DayRangeUtc(DateTime localDate)
     {

@@ -401,8 +401,8 @@
             <Grid>
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20"
                           Visibility="{Binding HasNoPending, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="No pending vehicles" FontWeight="SemiBold" Foreground="{StaticResource Slate500}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Text="Save a vehicle with &quot;STEP 1: GROSS&quot; to hold it here until it returns." FontSize="11" Foreground="{StaticResource Slate400}" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock Text="No pending vehicles" FontWeight="Bold" Foreground="{StaticResource Slate900}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                <TextBlock Text="Save a vehicle with &quot;STEP 1: GROSS&quot; to hold it here until it returns." FontSize="11" FontWeight="Bold" Foreground="{StaticResource Slate900}" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
               <ListBox AutomationProperties.Name="Pending tare vehicles" ItemsSource="{Binding OpenWeighments}" SelectedItem="{Binding SelectedOpen}"
                        HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent" Margin="8" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -411,13 +411,13 @@
                     <Border Padding="10,8" Margin="0,0,0,6" Background="White" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6">
                       <StackPanel>
                         <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Text="{Binding FirstTime}" FontSize="11" Foreground="{StaticResource Slate500}" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding FirstTime}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Slate900}" />
                           <TextBlock Text="{Binding Vehicle}" FontWeight="Bold" Foreground="{StaticResource Slate900}" />
                         </DockPanel>
-                        <TextBlock FontSize="12" Foreground="{StaticResource Slate600}" Margin="0,2,0,0">
-                          <Run Text="{Binding FirstLabel, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding FirstWeight, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Material, Mode=OneWay}" />
+                        <TextBlock FontSize="12" FontWeight="Bold" Foreground="{StaticResource Slate900}" Margin="0,2,0,0">
+                          <Run Text="{Binding FirstLabel, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding FirstWeight, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Material, Mode=OneWay}" />
                         </TextBlock>
-                        <TextBlock Text="{Binding SlipNumber}" FontSize="10" Foreground="{StaticResource Slate400}" />
+                        <TextBlock Text="{Binding SlipNumber}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Slate900}" />
                       </StackPanel>
                     </Border>
                   </DataTemplate>

@@ -6,6 +6,7 @@ using MRF.Weighment.Application.Reports;
 using MRF.Weighment.Application.Security;
 using MRF.Weighment.Application.Tenancy;
 using MRF.Weighment.Application.Weighing;
+using MRF.Weighment.ClientConfiguration;
 using MRF.Weighment.Domain.Common;
 using MRF.Weighment.Domain.Masters;
 using MRF.Weighment.Domain.Security;
@@ -211,6 +212,107 @@ public class WeighmentReportQueryTests
 
         var range = await ReportAsync(h, new WeighmentReportFilter(FromSlip: "9", ToSlip: "11"));
         Assert.Equal(["9", "10", "11"], Slips(range));
+    }
+
+    // ---------------- date range ----------------
+
+    private static readonly DisplayFormat IndiaFormat = new(new GeneralSettings(), TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromHours(5.5), "IST", "IST"));
+
+    private static DateTime Apr(int day) => new(2026, 4, day);
+
+    /// <summary>The report filter for whole site days, built from the picked dates exactly as the Reports screen does.</summary>
+    private static WeighmentReportFilter Days(DateTime? from, DateTime? to, Guid? vehicleTypeId = null, WeighmentStatus? status = null) =>
+        new(
+            vehicleTypeId,
+            Status: status,
+            FromUtc: from is { } f ? IndiaFormat.DayRangeUtc(f).StartUtc : null,
+            ToUtc: to is { } t ? IndiaFormat.DayRangeUtc(t).EndUtc : null);
+
+    private static string[] Vehicles(WeighmentReport report) => report.Rows.Select(r => r.VehicleNumber).Order().ToArray();
+
+    /// <summary>
+    /// Seven completed slips (net 10000 each) around midnight at UTC+5:30, oldest first:
+    /// [0] 1 Apr 17:30, [1] 2 Apr 00:00:00, [2] 2 Apr 08:30, [3] 2 Apr 23:59, [4] 3 Apr 00:00:00, [5] 3 Apr 00:01, [6] 5 Apr 11:30.
+    /// </summary>
+    private static async Task<(string Vehicle, WeighmentSummary Slip)[]> SlipsAroundMidnightAsync(LocalDbHarness h)
+    {
+        DateTimeOffset[] times =
+        [
+            new(2026, 4, 1, 12, 0, 0, TimeSpan.Zero),
+            new(2026, 4, 1, 18, 30, 0, TimeSpan.Zero),
+            new(2026, 4, 2, 3, 0, 0, TimeSpan.Zero),
+            new(2026, 4, 2, 18, 29, 0, TimeSpan.Zero),
+            new(2026, 4, 2, 18, 30, 0, TimeSpan.Zero),
+            new(2026, 4, 2, 18, 31, 0, TimeSpan.Zero),
+            new(2026, 4, 5, 6, 0, 0, TimeSpan.Zero),
+        ];
+        var slips = new List<(string, WeighmentSummary)>();
+        for (var i = 0; i < times.Length; i++)
+        {
+            h.Clock.UtcNow = times[i];
+            var vehicle = "MH12AB000" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            slips.Add((vehicle, await SlipAsync(h, vehicle, null, 15_000m, 5_000m)));
+        }
+
+        return [.. slips];
+    }
+
+    [Fact]
+    public async Task A_date_range_takes_whole_site_days_with_both_ends_included()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var v = (await SlipsAroundMidnightAsync(h)).Select(x => x.Vehicle).ToArray();
+
+        // One day: its first instant (00:00:00) and last minute (23:59) are in; the next day's 00:00:00 is out.
+        Assert.Equal(v[1..4], Vehicles(await ReportAsync(h, Days(Apr(2), Apr(2)))));
+        Assert.Equal(v[1..6], Vehicles(await ReportAsync(h, Days(Apr(2), Apr(3)))));
+        Assert.Equal(v[4..], Vehicles(await ReportAsync(h, Days(Apr(3), null)))); // only a From date
+        Assert.Equal(v[..4], Vehicles(await ReportAsync(h, Days(null, Apr(2))))); // only a To date
+        Assert.Equal(v, Vehicles(await ReportAsync(h, Days(null, null)))); // no dates: every slip
+        Assert.Equal(v, Vehicles(await ReportAsync(h, new WeighmentReportFilter())));
+
+        var none = await ReportAsync(h, Days(Apr(4), Apr(4)));
+        Assert.Empty(none.Rows);
+        Assert.Equal(0, none.Totals.Count);
+    }
+
+    [Fact]
+    public async Task A_date_range_combines_with_vehicle_type_status_and_totals()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        var slips = await SlipsAroundMidnightAsync(h);
+        var v = slips.Select(x => x.Vehicle).ToArray();
+        var tipper = await TypeAsync(h, "TIPPER");
+        await VehicleAsync(h, v[2], tipper.Id); // 2 Apr 08:30
+        await VehicleAsync(h, v[4], tipper.Id); // 3 Apr 00:00:00
+        var wrong = slips[3].Slip; // 2 Apr 23:59, cancelled
+        await h.RunAsync<WeighmentService, WeighmentSummary>(s => s.CancelAsync(new CancelWeighmentCommand(wrong.Id, wrong.Revision, "Wrong vehicle")));
+
+        Assert.Equal([v[2]], Vehicles(await ReportAsync(h, Days(Apr(2), Apr(2), tipper.Id))));
+        Assert.Equal([v[2], v[4]], Vehicles(await ReportAsync(h, Days(Apr(2), Apr(3), tipper.Id))));
+        Assert.Equal([v[3]], Vehicles(await ReportAsync(h, Days(Apr(2), Apr(2), status: WeighmentStatus.Cancelled))));
+
+        // The totals cover the chosen days only, and the cancelled slip is counted but adds no tonnage.
+        var day = await ReportAsync(h, Days(Apr(2), Apr(2)));
+        Assert.Equal(3, day.Totals.Count);
+        Assert.Equal(2, day.Totals.Completed);
+        Assert.Equal(1, day.Totals.Cancelled);
+        Assert.Equal(20_000m, day.Totals.NetKg);
+    }
+
+    [Fact]
+    public async Task A_from_date_after_the_to_date_is_refused()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        await SlipAsync(h, "MH12AB0001", null, 15_000m, 5_000m);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ReportAsync(h, Days(Apr(3), Apr(2))));
+
+        Assert.Equal("report.date_range", ex.Code);
+        Assert.Equal(ReportDateRange.OrderMessage, ex.Message);
     }
 
     // ---------------- status ----------------
