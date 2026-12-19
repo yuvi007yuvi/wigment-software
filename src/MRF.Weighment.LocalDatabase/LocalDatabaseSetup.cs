@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using MRF.Weighment.Application.Abstractions;
+using MRF.Weighment.Application.Reports;
 
 namespace MRF.Weighment.LocalDatabase;
 
@@ -43,6 +44,7 @@ public static class LocalDatabaseSetup
         services.AddScoped<ISlipPrintRepository>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<ISlipResetStore>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<IWeighmentQueries, WeighmentQueries>();
+        services.AddScoped<IWeighmentReportQueries, WeighmentReportQueries>();
         services.AddScoped<IInstallationIdentityStore>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<IAuditLog>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<ISyncOutbox>(sp => sp.GetRequiredService<LocalRepositories>());

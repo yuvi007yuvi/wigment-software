@@ -34,6 +34,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<SiteManagementService>();
         services.AddScoped<WeighmentService>();
         services.AddScoped<WeighmentQueryService>();
+        services.AddScoped<Reports.WeighmentReportService>();
         services.AddScoped<Masters.MasterDataService>();
         services.AddScoped<Masters.FleetService>();
         services.AddScoped<Masters.ProjectDataImportService>();

@@ -57,6 +57,7 @@ public sealed partial class MainViewModel : ViewModelBase
         SiteContextLoader siteLoader,
         WeighmentViewModel weighment,
         TransactionsViewModel transactions,
+        ReportsViewModel reports,
         MastersViewModel masters,
         FleetPagesViewModel fleet,
         DataImportViewModel dataImport,
@@ -85,6 +86,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Weighment = weighment;
         Weighment.RulesChanged += async (_, _) => await LoadAsync().ConfigureAwait(true);
         Transactions = transactions;
+        Reports = reports;
         Masters = masters;
         Fleet = fleet;
         DataImport = dataImport;
@@ -117,6 +119,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public WeighmentViewModel Weighment { get; }
 
     public TransactionsViewModel Transactions { get; }
+
+    public ReportsViewModel Reports { get; }
 
     public MastersViewModel Masters { get; }
 
@@ -235,6 +239,11 @@ public sealed partial class MainViewModel : ViewModelBase
             await Transactions.LoadAsync(_site).ConfigureAwait(true);
         }
 
+        if (p.Contains(Permission.ViewReports))
+        {
+            await Reports.LoadAsync(_site).ConfigureAwait(true);
+        }
+
         if (p.Contains(Permission.ManageMasters))
         {
             await Masters.LoadAsync().ConfigureAwait(true);
@@ -289,6 +298,11 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ViewOwnTransactions) || p.Contains(Permission.ViewSiteTransactions))
         {
             NavItems.Add(new NavItem("SlipHistory", "", Transactions, () => Transactions.SearchCommand.ExecuteAsync(null)));
+        }
+
+        if (p.Contains(Permission.ViewReports))
+        {
+            NavItems.Add(new NavItem("Reports", "\uE8A5", Reports, Reports.OpenAsync));
         }
 
         if (p.Contains(Permission.ManageMasters))

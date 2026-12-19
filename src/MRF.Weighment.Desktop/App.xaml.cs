@@ -71,6 +71,10 @@ public partial class App : System.Windows.Application
                     context.Configuration.GetValue<QuestPdfLicense?>("Printing:QuestPdfLicense")
                     ?? throw new InvalidOperationException("Set Printing:QuestPdfLicense in appsettings.json to the QuestPDF licence your organisation holds.")));
                 services.AddSingleton<SlipPreviewLauncher>();
+                services.AddSingleton(_ => new ReportRenderer(
+                    context.Configuration.GetValue<QuestPdfLicense?>("Printing:QuestPdfLicense")
+                    ?? throw new InvalidOperationException("Set Printing:QuestPdfLicense in appsettings.json to the QuestPDF licence your organisation holds.")));
+                services.AddSingleton<ReportPrinter>();
                 services.AddTransient<SlipPreviewViewModel>();
                 services.AddSingleton<HardwareSettingsViewModel>();
 
@@ -83,6 +87,7 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<SiteContextLoader>();
                 services.AddSingleton<WeighmentViewModel>();
                 services.AddSingleton<TransactionsViewModel>();
+                services.AddSingleton<ReportsViewModel>();
                 services.AddSingleton<MastersViewModel>();
                 services.AddSingleton<FleetPagesViewModel>();
                 services.AddSingleton<DataImportViewModel>();

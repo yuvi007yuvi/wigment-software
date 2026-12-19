@@ -31,12 +31,7 @@ public sealed class SlipRenderer
 
     public SlipRenderer(QuestPdfLicense license)
     {
-        QuestPDF.Settings.License = license switch
-        {
-            QuestPdfLicense.Professional => LicenseType.Professional,
-            QuestPdfLicense.Enterprise => LicenseType.Enterprise,
-            _ => LicenseType.Community,
-        };
+        QuestPdfLicensing.Apply(license);
     }
 
     public static bool IsThermal(SlipLayout layout) => layout is SlipLayout.Thermal80mm or SlipLayout.Thermal58mm;

@@ -23,6 +23,7 @@ public sealed class Localizer : INotifyPropertyChanged
         // Navigation / shell (WSMS)
         ["Weighment"] = ("Weighment", "वजन प्रविष्टि"),
         ["SlipHistory"] = ("Slip History", "पर्ची इतिहास"),
+        ["Reports"] = ("Reports", "रिपोर्ट"),
         ["Vehicles"] = ("Vehicles", "वाहन"),
         ["Materials"] = ("Materials", "सामग्री"),
         ["Destinations"] = ("Destinations", "गंतव्य"),
