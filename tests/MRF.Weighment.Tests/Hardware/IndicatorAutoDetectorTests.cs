@@ -12,6 +12,24 @@ public class IndicatorAutoDetectorTests
     private static IndicatorMonitor CreateMonitor() =>
         new(new IndicatorTransportFactory(new SimulatedWeighbridge()), TimeProvider.System, NullLogger<IndicatorMonitor>.Instance);
 
+    /// <summary>
+    /// StartAsync returns as soon as the background loop is queued; the loop publishes "Connecting" a moment
+    /// later (noticeably later on a busy CI runner), so wait for the restart instead of asserting at once.
+    /// </summary>
+    private static async Task WaitUntilRestartedAsync(IndicatorMonitor monitor)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (monitor.Current.State == IndicatorState.Disabled)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Timed out waiting for: the live connection to restart after the scan");
+            }
+
+            await Task.Delay(25);
+        }
+    }
+
     private static ScanAttempt Attempt(string port, int readings) => new(port, 9600, null, 40, readings, readings > 0 ? [12_340m] : [], "12340", null);
 
     [Theory]
@@ -54,7 +72,8 @@ public class IndicatorAutoDetectorTests
 
         Assert.Equal("COM5", found?.Port);
         Assert.Equal(IndicatorState.Disabled, duringScan); // the port was released for the scan
-        Assert.NotEqual(IndicatorState.Disabled, monitor.Current.State); // and the live connection is back
+        await WaitUntilRestartedAsync(monitor); // and the live connection is back
+        Assert.NotEqual(IndicatorState.Disabled, monitor.Current.State);
     }
 
     [Fact]
@@ -83,6 +102,7 @@ public class IndicatorAutoDetectorTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => detector.FindAsync(current, CancellationToken.None));
 
+        await WaitUntilRestartedAsync(monitor);
         Assert.NotEqual(IndicatorState.Disabled, monitor.Current.State);
     }
 }

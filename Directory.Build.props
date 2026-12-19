@@ -9,6 +9,6 @@
     <Deterministic>true</Deterministic>
     <Company>MRF Weighment</Company>
     <Product>MRF Weighment Management System</Product>
-    <Version>0.4.35</Version>
+    <Version>0.4.36</Version>
   </PropertyGroup>
 </Project>
