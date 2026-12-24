@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Text.Json.Nodes;
@@ -623,7 +624,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
                 string detail;
                 try
                 {
-                    (succeeded, detail) = await ApplyOneAsync(services, db, identity, command, ct).ConfigureAwait(false);
+                    (succeeded, detail) = await ApplyOneAsync(services, db, client, identity, command, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is DomainException or ConcurrencyException or InvalidOperationException)
                 {
@@ -638,8 +639,13 @@ public sealed partial class SyncEngine : IAsyncDisposable
         }
     }
 
-    private static async Task<(bool Succeeded, string Detail)> ApplyOneAsync(IServiceProvider services, WeighmentDbContext db, LocalInstallationRecord identity, CloudCommand command, CancellationToken ct)
+    private static async Task<(bool Succeeded, string Detail)> ApplyOneAsync(IServiceProvider services, WeighmentDbContext db, ICloudSyncClient client, LocalInstallationRecord identity, CloudCommand command, CancellationToken ct)
     {
+        if (command.Kind == ImportSlipsKind)
+        {
+            return (true, await ImportSlipsAsync(services, db, client, identity, command, ct).ConfigureAwait(false));
+        }
+
         if (command.Kind == "create_master")
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -680,6 +686,56 @@ public sealed partial class SyncEngine : IAsyncDisposable
         var detail = await services.GetRequiredService<RemoteUserCommandHandler>()
             .ApplyAsync(identity.ClientId, identity.SiteId, ParseCommand(command), ct).ConfigureAwait(false);
         return (true, detail);
+    }
+
+    private const string ImportSlipsKind = "import_slips";
+
+    /// <summary>
+    /// Replaces slips from a sheet sent by the Super Admin, then removes the replaced ones from the cloud. If the
+    /// connection drops after the local change, the next run finds it done and only finishes the cloud part.
+    /// </summary>
+    private static async Task<string> ImportSlipsAsync(IServiceProvider services, WeighmentDbContext db, ICloudSyncClient client, LocalInstallationRecord identity, CloudCommand command, CancellationToken ct)
+    {
+        var marker = "%" + RemoteSlipImportHandler.ReasonFor(command.Id) + "%";
+        var mine = db.AuditEntries.Where(a => a.Reason != null && EF.Functions.Like(a.Reason, marker));
+        var detail = "Already applied.";
+        if (!await mine.AnyAsync(ct).ConfigureAwait(false))
+        {
+            // Its own scope: a failed import must not leave half-made changes in the sync run's context.
+            await using var scope = services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+            try
+            {
+                detail = await scope.ServiceProvider.GetRequiredService<RemoteSlipImportHandler>()
+                    .ApplyAsync(identity.ClientId, identity.SiteId, identity.InstallationId, ParseSlipImport(command), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DbUpdateException or IOException or UnauthorizedAccessException or System.Data.Common.DbException)
+            {
+                throw new DomainException("remote.import_failed", "The PC could not save the change: " + ex.Message);
+            }
+        }
+
+        var replaced = await mine.Where(a => a.Action == AuditAction.WeighmentDeleted).Select(a => (Guid)a.EntityId!).ToListAsync(ct).ConfigureAwait(false);
+        if (replaced.Count > 0)
+        {
+            await client.PurgeReplacedSlipsAsync(command.Id, replaced, ct).ConfigureAwait(false);
+        }
+
+        return detail;
+    }
+
+    private static RemoteSlipImportCommand ParseSlipImport(CloudCommand command)
+    {
+        var p = command.Payload;
+        if (!DateOnly.TryParseExact(p["from"]?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from)
+            || !DateOnly.TryParseExact(p["to"]?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var to)
+            || p["rows"] is not JsonArray sheet)
+        {
+            throw new DomainException("remote.import_invalid", "The request has no dates or no sheet.");
+        }
+
+        long? first = long.TryParse(p["firstNumber"]?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var typed) ? typed : null;
+        var rows = sheet.Select(r => r is JsonArray cells ? cells.Select(c => c?.ToString() ?? string.Empty).ToArray() : []).ToList();
+        return new RemoteSlipImportCommand(command.Id, new SlipImportRequest(from, to, first, p["renumberLater"]?.ToString() == "true"), rows);
     }
 
     private static RemoteWeighmentCommand ParseWeighmentCommand(CloudCommand command)

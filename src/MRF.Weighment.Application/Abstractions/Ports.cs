@@ -248,6 +248,9 @@ public interface ISlipImportStore
 
     /// <summary>Writes a complete copy of the local database to a new file.</summary>
     Task SaveCopyAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>A copy in the "backups" folder beside the database, for changes made with nobody at the PC.</summary>
+    Task SaveSafetyCopyAsync(string name, CancellationToken cancellationToken);
 }
 
 public enum PasswordVerification

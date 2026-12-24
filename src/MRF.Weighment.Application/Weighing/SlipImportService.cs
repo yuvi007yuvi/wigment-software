@@ -90,6 +90,11 @@ public sealed partial class SlipImportService
         _fleet = fleet;
     }
 
+    /// <summary>Added to every audit reason, to mark the changes of one remote request.</summary>
+    public string? RequestTag { get; init; }
+
+    private string Tagged(string reason) => RequestTag is null ? reason : reason + " " + RequestTag;
+
     public async Task<SlipImportPreview> PreviewAsync(IReadOnlyList<string[]> rows, SlipImportRequest request, CancellationToken cancellationToken = default) =>
         (await PlanAsync(rows, request, cancellationToken).ConfigureAwait(false)).Preview;
 
@@ -120,7 +125,7 @@ public sealed partial class SlipImportService
         {
             _recorder.RecordAs(
                 _session.UserId, AuditAction.WeighmentDeleted, clientId, siteId, WeighmentService.EntityType, old.Id, old.Revision,
-                Snapshot(old), null, AuditReason, now, enqueueSync: false);
+                Snapshot(old), null, Tagged(AuditReason), now, enqueueSync: false);
             await _weighments.PurgeAsync(old, cancellationToken).ConfigureAwait(false);
         }
 
@@ -137,7 +142,7 @@ public sealed partial class SlipImportService
             slip.Renumber(number, now);
             _recorder.Record(
                 AuditAction.WeighmentAmended, clientId, siteId, WeighmentService.EntityType, slip.Id, slip.Revision,
-                null, Snapshot(slip), "Slip renumbered after a sheet import", now);
+                null, Snapshot(slip), Tagged("Slip renumbered after a sheet import"), now);
         }
 
         foreach (var (row, number, firstUtc, secondUtc) in plan.Slips)
@@ -163,7 +168,7 @@ public sealed partial class SlipImportService
             _weighments.Add(transaction);
             _recorder.Record(
                 AuditAction.WeighmentCreated, clientId, siteId, WeighmentService.EntityType, transaction.Id, transaction.Revision,
-                null, Snapshot(transaction), "Imported from weighbridge sheet, sheet slip " + row.SheetNumber, now);
+                null, Snapshot(transaction), Tagged("Imported from weighbridge sheet, sheet slip " + row.SheetNumber), now);
         }
 
         foreach (var (periodKey, last) in plan.LastSequences)

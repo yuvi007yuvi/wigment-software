@@ -248,6 +248,23 @@ public sealed class LocalRepositories :
     public async Task SaveCopyAsync(string path, CancellationToken cancellationToken) =>
         await _db.Database.ExecuteSqlInterpolatedAsync($"VACUUM INTO {path}", cancellationToken).ConfigureAwait(false);
 
+    public async Task SaveSafetyCopyAsync(string name, CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnectionStringBuilder(_db.Database.GetConnectionString());
+        var folder = connection.Mode == SqliteOpenMode.Memory ? null : Path.GetDirectoryName(connection.DataSource);
+        if (string.IsNullOrEmpty(folder))
+        {
+            return;
+        }
+
+        var path = Path.Combine(folder, "backups", name + ".db");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!File.Exists(path))
+        {
+            await SaveCopyAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     // Slip counters
     public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)
     {

@@ -67,6 +67,14 @@ public class SyncEngineTests
         public Task<IReadOnlyList<CloudCommand>> PullCommandsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CloudCommand>>(Commands.Where(c => !Acks.Any(a => a.Id == c.Id)).ToList());
 
+        public List<Guid> Purged { get; } = [];
+
+        public Task PurgeReplacedSlipsAsync(Guid commandId, IReadOnlyList<Guid> weighmentIds, CancellationToken cancellationToken)
+        {
+            Purged.AddRange(weighmentIds);
+            return Task.CompletedTask;
+        }
+
         public Task AckCommandsAsync(IReadOnlyList<CommandAck> results, CancellationToken cancellationToken)
         {
             AckCalls++;
@@ -435,6 +443,46 @@ public class SyncEngineTests
         await engine.SyncNowAsync();
         Assert.True((await h.SignInAsync("gate1", "New-temp-pass-9")).MustChangePassword);
         await Assert.ThrowsAsync<AuthenticationFailedException>(() => h.SignInAsync("gate1", "old-password-1"));
+    }
+
+    [Fact]
+    public async Task A_sheet_from_the_super_admin_replaces_the_day_once_and_clears_the_old_cloud_copies()
+    {
+        await using var h = await LocalDbHarness.CreateAsync();
+        await h.ProvisionAndSignInAsync();
+        h.Clock.UtcNow = new DateTimeOffset(2026, 3, 2, 10, 0, 0, TimeSpan.Zero);
+        var old = await h.RunAsync<WeighmentService, WeighmentSummary>(w => w.StartAsync(new StartWeighmentCommand(
+            WeighmentDirection.Inward, WeighmentSequence.GrossFirst, "MH12AB1234", h.MaterialId, null, null, null, null,
+            new CapturedWeight(9_000m, WeightCaptureMode.Automatic, WasStable: true))));
+        h.Clock.UtcNow = new DateTimeOffset(2026, 3, 10, 0, 0, 0, TimeSpan.Zero);
+
+        static JsonArray Cells(params string[] cells) => new(cells.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray());
+        var cloud = new FakeCloud();
+        cloud.Commands.Add(Command("import_slips", new JsonObject
+        {
+            ["from"] = "2026-03-02",
+            ["to"] = "2026-03-02",
+            ["renumberLater"] = false,
+            ["rows"] = new JsonArray(
+                Cells("Weigh slip no", "Vehicle no", "Customer Name", "Material", "Vehicle Type", "Wt1", "Date1", "Time1", "Wt2", "Date2", "Time2", "NetWt"),
+                Cells("1", "CH-3238", "Circle 1", "SOLID WASTE", "Tractor", "4000", "46083", "09:00", "3000", "46083", "09:10", "1000")),
+        }));
+        await using var engine = Engine(h, cloud);
+
+        await engine.SyncNowAsync();
+        var first = Assert.Single(cloud.Acks);
+        Assert.True(first.Ok, first.Detail);
+        Assert.Contains("Removed 1, added 1", first.Detail, StringComparison.Ordinal);
+        Assert.Equal([old.Id], cloud.Purged);
+
+        cloud.Acks.Clear(); // the acknowledgement was lost, so the cloud offers the request again
+        cloud.Purged.Clear();
+        await engine.SyncNowAsync();
+
+        Assert.True(Assert.Single(cloud.Acks).Ok);
+        Assert.Equal([old.Id], cloud.Purged);
+        var slip = Assert.Single(await h.RunAsync<WeighmentDbContext, List<WeighmentTransaction>>(db => db.WeighmentTransactions.ToListAsync()));
+        Assert.NotEqual(old.Id, slip.Id);
     }
 
     [Fact]

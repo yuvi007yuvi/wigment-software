@@ -104,6 +104,9 @@ public interface ICloudSyncClient
     /// <summary>Reports requests as done or failed in one call; the cloud then discards any password they carried.</summary>
     Task AckCommandsAsync(IReadOnlyList<CommandAck> results, CancellationToken cancellationToken);
 
+    /// <summary>Removes the cloud copies of the slips a sheet import request replaced on this PC.</summary>
+    Task PurgeReplacedSlipsAsync(Guid commandId, IReadOnlyList<Guid> weighmentIds, CancellationToken cancellationToken);
+
     /// <summary>
     /// Registers this installation's ids on its cloud account with a one-time code from the Super Admin.
     /// Later calls carry the new claims.

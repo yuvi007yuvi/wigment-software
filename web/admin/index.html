@@ -129,6 +129,21 @@
     <section id="tab-pcs" class="card" hidden></section>
 
     <section id="tab-data" hidden>
+      <div class="card" id="impBox">
+        <h2>Replace a PC's slips from a weighbridge sheet</h2>
+        <p class="muted">The PC removes every slip of the chosen days and puts the sheet's slips in their place, then the portal updates. The PC needs version 0.4.39 or later and an internet connection. It saves a copy of its data first.</p>
+        <div class="row">
+          <div><label for="iPc">PC</label><select id="iPc"></select></div>
+          <div><label for="iFrom">First day</label><input type="date" id="iFrom"></div>
+          <div><label for="iTo">Last day</label><input type="date" id="iTo"></div>
+          <div><label for="iFirst">First slip number (optional)</label><input id="iFirst" inputmode="numeric" autocomplete="off"></div>
+        </div>
+        <p class="row"><label class="perm"><input type="checkbox" id="iRenumber"> Also renumber the slips after the last day</label></p>
+        <p class="row"><input type="file" id="iFile" accept=".xlsx,.csv,.txt"><button class="primary" id="iSend" disabled>Send to PC</button></p>
+        <p id="iPreview" class="muted" style="white-space:pre-line"></p>
+        <p id="iMsg"></p>
+        <div id="iList"></div>
+      </div>
       <div class="card">
         <div class="types" id="types"></div>
         <div class="row">
@@ -319,7 +334,7 @@
     try {
       if (t === 'companies') await renderCompanies();
       if (t === 'pcs') await renderPcs();
-      if (t === 'data') await renderData();
+      if (t === 'data') { await renderImport(); await renderData(); }
       if (t === 'users') await renderUsers();
       if (t === 'masters') await renderMasters();
       if (t === 'roles') await renderRoles();
@@ -744,6 +759,86 @@
   $('mRefresh').onclick = function () { renderMasterProgress().catch(showErr); };
   $('mCancel').onclick = async function () {
     try { if (!confirm('Cancel all master records still waiting for this company?')) return; var n = await rpc('w360_admin_cancel_masters', { p_client_id: clientId }); $('mMsg').className = 'okt'; $('mMsg').textContent = n + ' waiting record(s) cancelled.'; await renderMasterProgress(); } catch (e) { showErr(e); }
+  };
+
+  // ---------- replace slips from a weighbridge sheet ----------
+  var iTimer = null, iPcs = [], iTable = null, iClient = null;
+  function isoDay(v) {
+    if (typeof v === 'number') return new Date(Math.round((Math.floor(v) - 25569) * 86400000)).toISOString().slice(0, 10);
+    var s = String(v).trim(), m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+  }
+  function resetImportPreview() { $('iSend').disabled = true; $('iPreview').textContent = ''; }
+  function previewImport() {
+    resetImportPreview(); var m = $('iMsg'); m.className = 'err'; m.textContent = '';
+    var from = $('iFrom').value, to = $('iTo').value;
+    if (!iTable || !from || !to) return;
+    try {
+      if (to < from) throw new Error('The last day is before the first day.');
+      var hi = iTable.findIndex(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+      if (hi < 0) throw new Error('The file is empty.');
+      var heads = iTable[hi].map(normKey), date = heads.indexOf('date1'), net = heads.indexOf('netwt');
+      if (date < 0 || net < 0) throw new Error('The sheet needs the weighbridge headings (Weigh slip no, Vehicle no, ..., Date1, Time1, ..., NetWt).');
+      var days = {};
+      iTable.slice(hi + 1).forEach(function (r) { var d = isoDay(r[date] == null ? '' : r[date]); if (d >= from && d <= to) { days[d] = days[d] || { n: 0, kg: 0 }; days[d].n++; days[d].kg += Number(r[net]) || 0; } });
+      var keys = Object.keys(days).sort();
+      if (!keys.length) throw new Error('The sheet has no slips for those days.');
+      $('iPreview').textContent = 'In the sheet:\n' + keys.map(function (d) { return d + ': ' + days[d].n + ' slips, ' + days[d].kg.toLocaleString('en-IN') + ' kg'; }).join('\n');
+      $('iSend').disabled = false;
+    } catch (e) { m.textContent = e.message || String(e); }
+  }
+  async function renderImportList() {
+    if (!clientId) return;
+    var rows = await rpc('w360_admin_slip_imports', { p_client_id: clientId });
+    $('iList').innerHTML = rows.length ? table([
+      { h: 'Sent', f: function (r) { return when(r.created_at); } }, { h: 'Days', f: function (r) { return esc(r.from_day + ' to ' + r.to_day); } },
+      { h: 'PC', f: function (r) { var p = iPcs.find(function (x) { return x.installation_id === r.installation_id; }); return esc(p ? ((p.site_name || '') + ' · ' + (p.code || p.machine_name || '')) : ''); } },
+      { h: 'Status', f: function (r) { return pill(r.status === 'pending' ? 'waiting for PC' : r.status, r.status === 'done' ? 'on' : r.status === 'failed' ? 'off' : 'stale'); } },
+      { h: 'Result', f: function (r) { return esc(r.detail || ''); } },
+      { h: '', f: function (r) { return r.status === 'pending' ? '<button class="secondary" data-cancel="' + esc(r.id) + '">Cancel</button>' : ''; } }
+    ], rows, false) : '';
+  }
+  async function renderImport() {
+    $('impBox').hidden = !clientId;
+    if (!clientId) return;
+    if (iClient !== clientId) { // never carry a sheet over to another company
+      iClient = clientId; iTable = null; $('iFile').value = ''; $('iMsg').textContent = ''; resetImportPreview();
+      iPcs = (await rpc('w360_admin_installations', { p_client_id: clientId })).filter(function (p) { return p.installation_id; });
+      $('iPc').innerHTML = '<option value="">Choose the PC</option>' + iPcs.map(function (p) { return '<option value="' + esc(p.installation_id) + '">' + esc((p.site_name || '') + ' · ' + (p.code || '') + ' ' + (p.machine_name || '') + ' (' + (p.app_version || 'version unknown') + ')') + '</option>'; }).join('');
+    }
+    if (!iTimer) iTimer = setInterval(function () { if (tab === 'data') renderImportList().catch(function () {}); }, 8000);
+    // An older cloud without the migration must not stop the rest of the Data tab.
+    try { await renderImportList(); } catch (e) { $('iMsg').className = 'err'; $('iMsg').textContent = e.message || String(e); }
+  }
+  ['iFrom', 'iTo'].forEach(function (id) { $(id).onchange = previewImport; });
+  $('iFile').onchange = async function () {
+    var f = this.files[0]; iTable = null; resetImportPreview(); if (!f) return;
+    try {
+      if (/\.xlsx?$/i.test(f.name)) { var wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); iTable = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); }
+      else iTable = parseCsv((await f.text()).replace(/^\ufeff/, ''));
+      previewImport();
+    } catch (e) { $('iMsg').className = 'err'; $('iMsg').textContent = e.message || String(e); }
+  };
+  $('iSend').onclick = async function () {
+    var m = $('iMsg'); m.className = 'err'; m.textContent = '';
+    try {
+      var pc = $('iPc').value, first = $('iFirst').value.trim();
+      if (!pc) throw new Error('Choose the PC.');
+      if (first && !/^[1-9]\d*$/.test(first)) throw new Error('The first slip number must be a whole number.');
+      var pcName = $('iPc').options[$('iPc').selectedIndex].text;
+      if (!confirm('Replace ALL slips from ' + $('iFrom').value + ' to ' + $('iTo').value + ' on ' + pcName + ' (' + clientName(clientId) + ')?\n\n' + $('iPreview').textContent + ($('iRenumber').checked ? '\n\nLater slips will get new numbers.' : ''))) return;
+      $('iSend').disabled = true;
+      await rpc('w360_admin_queue_slip_import', { p_client_id: clientId, p_installation_id: pc, p_payload: {
+        from: $('iFrom').value, to: $('iTo').value, firstNumber: first || null, renumberLater: $('iRenumber').checked,
+        rows: iTable.map(function (r) { return Array.from(r, function (c) { return c == null ? '' : String(c); }); }) } });
+      m.className = 'okt'; m.textContent = 'Sent. The PC applies it at its next sync; the result appears below.';
+      await renderImportList();
+    } catch (e) { m.textContent = e.message || String(e); $('iSend').disabled = false; }
+  };
+  $('iList').onclick = async function (e) {
+    var b = e.target.closest('button[data-cancel]'); if (!b) return;
+    try { await rpc('w360_admin_cancel_command', { p_id: b.dataset.cancel }); await renderImportList(); } catch (err) { showErr(err); }
   };
 
   // ---------- codes & conflicts ----------
