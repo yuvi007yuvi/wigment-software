@@ -1,0 +1,95 @@
+<UserControl x:Class="MRF.Weighment.Desktop.Views.TripSummaryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="StatValue" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="30" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource Green700}" />
+    </Style>
+    <Style x:Key="Muted" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Slate600}" />
+    </Style>
+    <DataTemplate x:Key="TripCardTemplate">
+      <Border Style="{StaticResource Card}" Width="220" Margin="0,0,12,12">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" TextWrapping="Wrap" />
+          <TextBlock Margin="0,8,0,0">
+            <Run Text="{Binding Tons, Mode=OneWay}" FontSize="24" FontWeight="Bold" Foreground="{StaticResource Green700}" />
+            <Run Text=" MT" FontWeight="SemiBold" Foreground="{StaticResource Slate600}" />
+          </TextBlock>
+          <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0">
+            <Run Text="{Binding Trips, Mode=OneWay}" FontWeight="SemiBold" />
+            <Run Text=" trips" />
+          </TextBlock>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="12">
+      <!-- Period -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <WrapPanel>
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="Date from" />
+            <DatePicker AutomationProperties.Name="From date" SelectedDate="{Binding FromDate}" Width="130" />
+          </StackPanel>
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="Date to" />
+            <DatePicker AutomationProperties.Name="To date" SelectedDate="{Binding ToDate}" Width="130" />
+          </StackPanel>
+          <Button Content="Show" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,20,0" Command="{Binding RefreshCommand}" IsDefault="True" />
+          <Button Content="Today" VerticalAlignment="Bottom" Margin="0,0,8,0" Command="{Binding TodayCommand}" />
+          <Button Content="Last 7 days" VerticalAlignment="Bottom" Margin="0,0,8,0" Command="{Binding LastWeekCommand}" />
+          <Button Content="Last 30 days" VerticalAlignment="Bottom" Command="{Binding LastMonthCommand}" />
+        </WrapPanel>
+      </Border>
+
+      <TextBlock Style="{StaticResource ErrorText}" Text="{Binding ErrorMessage}" />
+
+      <!-- Totals -->
+      <TextBlock Style="{StaticResource SectionHeader}" Text="Total" Margin="0,0,0,8" />
+      <WrapPanel>
+        <Border Style="{StaticResource Card}" Width="220" Margin="0,0,12,12">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Muted}" Text="Metric tons (MT)" />
+            <TextBlock Style="{StaticResource StatValue}" Text="{Binding TotalTons}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Width="220" Margin="0,0,12,12">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Muted}" Text="Trips" />
+            <TextBlock Style="{StaticResource StatValue}" Text="{Binding TotalTrips}" />
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Width="220" Margin="0,0,12,12">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Muted}" Text="Days with trips" />
+            <TextBlock Style="{StaticResource StatValue}" Text="{Binding TotalDays}" />
+          </StackPanel>
+        </Border>
+      </WrapPanel>
+
+      <TextBlock Style="{StaticResource Muted}" Text="No completed trips in these days."
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+
+      <!-- By vehicle type -->
+      <TextBlock Style="{StaticResource SectionHeader}" Text="By vehicle type" Margin="0,8,0,8" />
+      <ItemsControl AutomationProperties.Name="Trips by vehicle type" ItemsSource="{Binding VehicleTypes}" ItemTemplate="{StaticResource TripCardTemplate}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+
+      <!-- Day wise -->
+      <TextBlock Style="{StaticResource SectionHeader}" Text="Day wise" Margin="0,8,0,8" />
+      <ItemsControl AutomationProperties.Name="Trips day by day" ItemsSource="{Binding Days}" ItemTemplate="{StaticResource TripCardTemplate}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

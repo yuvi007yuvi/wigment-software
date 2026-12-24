@@ -12,6 +12,7 @@
     <!-- Which view renders which page -->
     <DataTemplate DataType="{x:Type vm:WeighmentViewModel}"><views:WeighmentView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:TransactionsViewModel}"><views:TransactionsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TripSummaryViewModel}"><views:TripSummaryView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReportsViewModel}"><views:ReportsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:MastersViewModel}"><views:MastersView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:HardwareSettingsViewModel}"><views:HardwareSettingsView /></DataTemplate>

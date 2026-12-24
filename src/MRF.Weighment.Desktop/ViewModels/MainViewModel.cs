@@ -58,6 +58,7 @@ public sealed partial class MainViewModel : ViewModelBase
         WeighmentViewModel weighment,
         TransactionsViewModel transactions,
         ReportsViewModel reports,
+        TripSummaryViewModel tripSummary,
         MastersViewModel masters,
         FleetPagesViewModel fleet,
         DataImportViewModel dataImport,
@@ -87,6 +88,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Weighment.RulesChanged += async (_, _) => await LoadAsync().ConfigureAwait(true);
         Transactions = transactions;
         Reports = reports;
+        TripSummary = tripSummary;
         Masters = masters;
         Fleet = fleet;
         DataImport = dataImport;
@@ -121,6 +123,8 @@ public sealed partial class MainViewModel : ViewModelBase
     public TransactionsViewModel Transactions { get; }
 
     public ReportsViewModel Reports { get; }
+
+    public TripSummaryViewModel TripSummary { get; }
 
     public MastersViewModel Masters { get; }
 
@@ -242,6 +246,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (p.Contains(Permission.ViewReports))
         {
             await Reports.LoadAsync(_site).ConfigureAwait(true);
+            TripSummary.Load(_site);
         }
 
         if (p.Contains(Permission.ManageMasters))
@@ -302,6 +307,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
         if (p.Contains(Permission.ViewReports))
         {
+            NavItems.Add(new NavItem("TripSummary", "\uE9D2", TripSummary, TripSummary.OpenAsync));
             NavItems.Add(new NavItem("Reports", "\uE8A5", Reports, Reports.OpenAsync));
         }
 
