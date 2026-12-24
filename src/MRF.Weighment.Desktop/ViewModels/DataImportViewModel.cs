@@ -30,7 +30,11 @@ public sealed partial class DataImportViewModel : ViewModelBase
             new(ImportKind.VehicleTypes, "Vehicle types", "Columns: Code (optional), Vehicle Type, Default Tare (kg) (optional)."),
         ];
         _selectedKind = Kinds[0];
+        SlipReplace = new SlipReplaceViewModel(scopes);
+        SlipReplace.Replaced += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    public SlipReplaceViewModel SlipReplace { get; }
 
     public event EventHandler? Changed;
 

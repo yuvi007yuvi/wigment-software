@@ -28,6 +28,7 @@ public sealed class LocalRepositories :
     IMasterRepository,
     ISlipPrintRepository,
     ISlipResetStore,
+    ISlipImportStore,
     IInstallationIdentityStore,
     IAuditLog,
     ISyncOutbox,
@@ -231,6 +232,21 @@ public sealed class LocalRepositories :
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return removed;
     }
+
+    // Sheet import
+    public async Task<IReadOnlyList<WeighmentTransaction>> ListSiteSlipsAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken) =>
+        await _db.WeighmentTransactions.Where(t => t.ClientId == clientId && t.SiteId == siteId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task InTransactionAsync(Func<Task> work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await work().ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveCopyAsync(string path, CancellationToken cancellationToken) =>
+        await _db.Database.ExecuteSqlInterpolatedAsync($"VACUUM INTO {path}", cancellationToken).ConfigureAwait(false);
 
     // Slip counters
     public async Task<SlipCounter> GetOrCreateAsync(Guid siteId, Guid installationId, string periodKey, CancellationToken cancellationToken)

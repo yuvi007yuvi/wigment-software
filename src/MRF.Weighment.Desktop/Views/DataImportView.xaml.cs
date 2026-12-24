@@ -26,6 +26,28 @@ public partial class DataImportView : UserControl
         }
     }
 
+    private async void OnChooseSheet(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not DataImportViewModel vm)
+        {
+            return;
+        }
+
+        var dialog = new OpenFileDialog { Title = "Weighbridge sheet", Filter = "Excel or CSV (*.xlsx;*.csv)|*.xlsx;*.csv|All files|*.*" };
+        if (dialog.ShowDialog() == true)
+        {
+            await vm.SlipReplace.PreviewAsync(dialog.FileName);
+        }
+    }
+
+    private async void OnReplaceSlips(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is DataImportViewModel vm)
+        {
+            await vm.SlipReplace.ReplaceAsync();
+        }
+    }
+
     private void OnTemplate(object sender, RoutedEventArgs e)
     {
         if (DataContext is not DataImportViewModel vm)

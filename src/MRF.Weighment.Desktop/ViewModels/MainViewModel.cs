@@ -305,6 +305,7 @@ public sealed partial class MainViewModel : ViewModelBase
             NavItems.Add(new NavItem("Reports", "\uE8A5", Reports, Reports.OpenAsync));
         }
 
+        DataImport.SlipReplace.IsAllowed = p.Contains(Permission.ManageClientSettings);
         if (p.Contains(Permission.ManageMasters))
         {
             NavItems.Add(new NavItem("ProjectData", "", DataImport));

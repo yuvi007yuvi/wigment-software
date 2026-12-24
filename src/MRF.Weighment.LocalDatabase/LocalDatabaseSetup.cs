@@ -43,6 +43,7 @@ public static class LocalDatabaseSetup
         services.AddScoped<IMasterRepository>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<ISlipPrintRepository>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<ISlipResetStore>(sp => sp.GetRequiredService<LocalRepositories>());
+        services.AddScoped<ISlipImportStore>(sp => sp.GetRequiredService<LocalRepositories>());
         services.AddScoped<IWeighmentQueries, WeighmentQueries>();
         services.AddScoped<IWeighmentReportQueries, WeighmentReportQueries>();
         services.AddScoped<IInstallationIdentityStore>(sp => sp.GetRequiredService<LocalRepositories>());

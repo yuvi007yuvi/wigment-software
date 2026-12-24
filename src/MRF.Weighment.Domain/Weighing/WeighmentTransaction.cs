@@ -186,6 +186,18 @@ public sealed class WeighmentTransaction : Entity, ISiteEntity
         Touch(atUtc);
     }
 
+    /// <summary>Gives the slip another number. Only an import that rebuilds a period of numbering does this.</summary>
+    public void Renumber(string slipNumber, DateTimeOffset atUtc)
+    {
+        if (string.IsNullOrWhiteSpace(slipNumber))
+        {
+            throw new DomainException("weighment.slip_required", "Slip number is required.");
+        }
+
+        SlipNumber = slipNumber.Trim();
+        Touch(atUtc);
+    }
+
     /// <summary>
     /// Corrects a weighment after the fact: its details and, when given, its gross and/or tare weight.
     /// The caller passes the complete new set of details. A weight that is not given stays as it was; a

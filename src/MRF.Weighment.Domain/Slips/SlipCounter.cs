@@ -35,6 +35,13 @@ public sealed class SlipCounter : Entity
         return new SlipCounter(id, siteId, installationId, periodKey);
     }
 
+    /// <summary>Moves the sequence after an import has numbered slips itself.</summary>
+    public void SetLastValue(long value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        LastValue = value;
+    }
+
     public long Next()
     {
         LastValue = checked(LastValue + 1);

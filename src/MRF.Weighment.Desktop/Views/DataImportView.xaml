@@ -19,6 +19,27 @@
           </StackPanel>
         </StackPanel>
       </Border>
+      <Border Style="{StaticResource Card}" VerticalAlignment="Top" Width="480" Margin="0,0,16,0" DataContext="{Binding SlipReplace}"
+              Visibility="{Binding IsAllowed, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="Replace slips from a weighbridge sheet" />
+          <TextBlock Foreground="{StaticResource Slate600}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Text="Removes every slip of the chosen days at this site and puts the sheet's slips in their place. Other days in the sheet are ignored. Nothing changes until you confirm." />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="FIRST DAY" />
+          <DatePicker AutomationProperties.Name="First day to replace" SelectedDate="{Binding FromDate}" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="LAST DAY" />
+          <DatePicker AutomationProperties.Name="Last day to replace" SelectedDate="{Binding ToDate}" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="FIRST SLIP NUMBER (OPTIONAL)" />
+          <TextBox AutomationProperties.Name="First slip number" Text="{Binding FirstNumber, UpdateSourceTrigger=PropertyChanged}" />
+          <CheckBox Margin="0,8,0,0" IsChecked="{Binding RenumberLater}" Content="Also renumber the slips after the last day" />
+          <TextBlock Style="{StaticResource ErrorText}" TextWrapping="Wrap" Text="{Binding ErrorMessage}" />
+          <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding Summary}" />
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="Choose sheet and preview…" Click="OnChooseSheet" Margin="0,0,8,0" />
+            <Button Content="Replace slips…" Click="OnReplaceSlips" IsEnabled="{Binding CanReplace}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
       <Border Style="{StaticResource Card}" VerticalAlignment="Top" Width="440">
         <StackPanel>
           <TextBlock Style="{StaticResource CardTitle}" Text="Rows not imported" />

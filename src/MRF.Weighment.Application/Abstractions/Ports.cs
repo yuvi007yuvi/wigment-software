@@ -237,6 +237,19 @@ public interface ISlipResetStore
     Task<int> DeleteAllSlipsAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
 }
 
+/// <summary>What replacing a period of slips from a sheet needs from storage.</summary>
+public interface ISlipImportStore
+{
+    /// <summary>Every weighment of the site, tracked so that it can be renumbered.</summary>
+    Task<IReadOnlyList<WeighmentTransaction>> ListSiteSlipsAsync(Guid clientId, Guid siteId, CancellationToken cancellationToken);
+
+    /// <summary>Runs the work in one local transaction: all of it is saved, or none of it.</summary>
+    Task InTransactionAsync(Func<Task> work, CancellationToken cancellationToken);
+
+    /// <summary>Writes a complete copy of the local database to a new file.</summary>
+    Task SaveCopyAsync(string path, CancellationToken cancellationToken);
+}
+
 public enum PasswordVerification
 {
     Failed = 0,
