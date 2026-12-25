@@ -381,7 +381,40 @@ window.PortalLogic = (function () {
     return [open, noTare];
   }
 
-  return { slipErrors: slipErrors, daySummary: daySummary, esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
+  // ---- the slip download, laid out like the weighbridge's own sheet ----
+  var SHEET_HEADINGS = ['Weigh slip no', 'Vehicle no', 'Customer Name', 'Material', 'Vehicle Type', 'gross', 'Date1', 'in time', 'tare', 'Date2', 'out time', 'NetWt'];
+  function two(n) { return ('0' + n).slice(-2); }
+  // MM/DD/YYYY and a 12-hour clock without AM/PM, as the weighbridge sheet writes them.
+  function sheetDate(d) { return d ? two(d.getMonth() + 1) + '/' + two(d.getDate()) + '/' + d.getFullYear() : ''; }
+  function sheetTime(d) { return d ? two(d.getHours() % 12 || 12) + ':' + two(d.getMinutes()) : ''; }
+  function takenAt(reading) { var d = reading && reading.capturedAtUtc ? new Date(reading.capturedAtUtc) : null; return d && !isNaN(d) ? d : null; }
+
+  // The master records of one PC (rows of w360_portal_lookups), by kind and id.
+  function namesFrom(records) {
+    var by = { material: {}, party: {}, source: {}, vehicle: {}, vehicle_type: {}, typeByNumber: {} };
+    records.forEach(function (d) {
+      var p = d.payload || {};
+      if (d.entity_type === 'vehicle') { by.vehicle[idOf(d.entity_id)] = idOf(p.vehicleTypeId); by.typeByNumber[normVeh(txt(p.number))] = idOf(p.vehicleTypeId); }
+      else if (by[d.entity_type]) by[d.entity_type][idOf(d.entity_id)] = txt(p.name);
+    });
+    return by;
+  }
+
+  // Headings and one line per slip, in the order given. namesOf maps a PC (installation id) to its namesFrom().
+  function slipSheet(entries, namesOf) {
+    return [SHEET_HEADINGS].concat(entries.map(function (r) {
+      var p = r.payload || {}, n = namesOf[r.installation_id] || namesFrom([]), veh = txt(p.vehicleNumber);
+      var g = kgOf(p.grossReading), t = kgOf(p.tareReading);
+      // "In" is the earlier of the two weighings, whichever of gross or tare that was.
+      var times = [takenAt(p.grossReading), takenAt(p.tareReading)].filter(Boolean).sort(function (a, b) { return a - b; });
+      var type = n.vehicle[idOf(p.vehicleId)] || n.typeByNumber[normVeh(veh)];
+      return [p.slipNumber, veh, n.source[idOf(p.sourceId)] || n.party[idOf(p.partyId)] || '', n.material[idOf(p.materialId)] || '', n.vehicle_type[type] || '',
+        g == null ? '' : g, sheetDate(times[0]), sheetTime(times[0]), t == null ? '' : t, sheetDate(times[1]), sheetTime(times[1]),
+        g != null && t != null ? Math.round((g - t) * 1000) / 1000 : ''];
+    }));
+  }
+
+  return { slipSheet: slipSheet, namesFrom: namesFrom, slipErrors: slipErrors, daySummary: daySummary, esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
 })();
 </script>
 
@@ -517,11 +550,27 @@ window.PortalLogic = (function () {
     var b = e.target.closest('button'); if (!b) return;
     var i = +b.dataset.i; downloadSlips(errorGroups[i].entries, (i === 0 ? 'not-completed' : 'zero-tare') + '-slips.csv');
   };
-  function downloadSlips(entries, name) {
-    var defs = COLS.weighment_transaction;
-    // Oldest first, as in a register.
-    var lines = entries.slice().reverse().map(function (r) { return defs.map(function (d) { var v = d[1](r.payload, r); return v == null ? '' : v; }); });
-    downloadCsv([defs.map(function (d) { return d[0]; })].concat(lines), name);
+  // The server sends at most 1000 rows at a time.
+  async function masterRows(installationId) {
+    var all = [];
+    for (;;) {
+      var r = await sb.rpc('w360_portal_lookups', { p_installation_id: installationId }).range(all.length, all.length + 999);
+      if (r.error) throw r.error;
+      all = all.concat(r.data);
+      if (r.data.length < 1000) return all;
+    }
+  }
+  async function downloadSlips(entries, name) {
+    showErr(null);
+    try {
+      var namesOf = {};
+      for (var i = 0; i < entries.length; i++) {
+        var pc = entries[i].installation_id;
+        if (!namesOf[pc]) namesOf[pc] = L.namesFrom(await masterRows(pc));
+      }
+      // Oldest first, as in a register.
+      downloadCsv(L.slipSheet(entries.slice().reverse(), namesOf), name);
+    } catch (e) { showErr(e); }
   }
   function downloadCsv(table, name) {
     function cell(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
@@ -560,7 +609,11 @@ window.PortalLogic = (function () {
   $('search').onkeydown = function (e) { if (e.key === 'Enter') $('go').click(); };
   $('prev').onclick = function () { if (page > 0) { page--; show(tab); } };
   $('next').onclick = function () { page++; show(tab); };
-  $('csv').onclick = function () { downloadCsv([lastCols].concat(lastRows), 'entries.csv'); };
+  $('csv').onclick = function () {
+    // Slips download in the sheet layout. Roles that cannot read the master lists keep the columns on screen.
+    if (tab === 'weighments' && me.can_write) downloadSlips(rows, 'entries.csv');
+    else downloadCsv([lastCols].concat(lastRows), 'entries.csv');
+  };
   $('table').onclick = async function (e) {
     var b = e.target.closest('button'); if (!b || !b.dataset.a) return;
     showErr(null);
@@ -581,7 +634,7 @@ window.PortalLogic = (function () {
   async function lookupsFor(row) {
     var key = String(row.installation_id);
     if (!lookupCache[key]) {
-      var data = await rpc('w360_portal_lookups', { p_installation_id: row.installation_id }), by = { material: [], party: [], source: [], destination: [] };
+      var data = await masterRows(row.installation_id), by = { material: [], party: [], source: [], destination: [] };
       data.forEach(function (d) { if (by[d.entity_type]) by[d.entity_type].push({ id: d.entity_id, label: labelOf(d.payload), active: d.payload.isActive !== false, roles: txt(d.payload.roles) }); });
       lookupCache[key] = by;
     }
