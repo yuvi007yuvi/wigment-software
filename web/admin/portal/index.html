@@ -36,6 +36,12 @@
   button:disabled { opacity:.5; cursor:not-allowed; }
   table { border-collapse:collapse; width:100%; } th,td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
   th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  /* Sr. No. as the first column of every table. A page of a longer list sets counter-reset to carry on the count. */
+  table { counter-reset:sr; }
+  thead tr::before, tbody tr::before { display:table-cell; width:1%; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  thead tr::before { content:'Sr. No.'; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); vertical-align:middle; }
+  tbody tr::before { counter-increment:sr; content:counter(sr); color:var(--muted); vertical-align:middle; }
+  tbody tr:has(> td[colspan])::before { counter-increment:none; content:''; }
   td.wrapcell { white-space:normal; min-width:200px; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; } .row > * { flex:1 1 150px; } .row > button { flex:0 0 auto; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0 12px; }
@@ -65,7 +71,7 @@
   .chart { width:100%; height:auto; display:block; } .chart text { font-size:11px; fill:var(--muted); }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-top:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; }
   .donut { display:flex; gap:20px; align-items:center; flex-wrap:wrap; } .donut svg { width:170px; height:170px; flex:0 0 170px; } .donut .legend { flex:1 1 200px; flex-direction:column; gap:6px; margin:0; }
-  #dLow th, #dLow td { padding:6px 5px; font-size:12px; } #dLow th { font-size:10px; }
+  #dLow th, #dLow td, #dLow tr::before { padding:6px 5px; font-size:12px; } #dLow th, #dLow thead tr::before { font-size:10px; }
   .bar { display:inline-block; width:90px; height:5px; border-radius:3px; background:var(--line); vertical-align:middle; margin-right:8px; overflow:hidden; } .bar i { display:block; height:100%; background:#257de0; }
   .kv { display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line); }
   #tip { position:fixed; z-index:20; pointer-events:none; background:#1b2430; color:#fff; border-radius:6px; padding:6px 10px; font-size:12px; white-space:pre-line; }
@@ -699,7 +705,7 @@ window.PortalLogic = (function () {
     $('dCats').innerHTML = [['Primary', '#4f46e5'], ['Secondary', '#047857'], ['Others', '#3b4a5e']].map(function (c) {
       var mine = types.filter(function (t) { return L.categoryOf(t.name) === c[0]; }), kg = mine.reduce(function (a, t) { return a + t.net; }, 0);
       return '<div class="card"><div class="cathead" style="background:' + c[1] + '"><span>' + c[0].toUpperCase() + (c[0] === 'Others' ? '' : ' TOTAL') + '</span><b>' + tons(kg, 2) + ' <small>tons</small></b></div>' +
-        (mine.length ? mine.map(function (t) { return '<div class="catrow"><span>' + esc(t.name) + ' <span class="muted">(' + t.trips + ' trips)</span></span><b>' + tons(t.net, 2) + '</b></div>'; }).join('') : '<div class="catrow muted">No vehicles</div>') + '</div>';
+        (mine.length ? mine.map(function (t, i) { return '<div class="catrow"><span>' + (i + 1) + '. ' + esc(t.name) + ' <span class="muted">(' + t.trips + ' trips)</span></span><b>' + tons(t.net, 2) + '</b></div>'; }).join('') : '<div class="catrow muted">No vehicles</div>') + '</div>';
     }).join('');
 
     // headline numbers
@@ -821,7 +827,7 @@ window.PortalLogic = (function () {
       var len = p.slips / total * C, out = '<circle' + tip(p.name + '\n' + pct(p)) + ' cx="80" cy="80" r="60" fill="none" stroke="' + p.colour + '" stroke-width="28" stroke-dasharray="' + Math.max(0.5, len - gap) + ' ' + C + '" stroke-dashoffset="' + (-at) + '" transform="rotate(-90 80 80)"/>';
       at += len; return out;
     }).join('');
-    return '<div class="donut"><svg viewBox="0 0 160 160" role="img" aria-label="Share of slips">' + arcs + '</svg><div class="legend">' + parts.map(function (p) { return '<span><i style="background:' + p.colour + '"></i>' + esc(p.name) + ' <b>' + pct(p) + '</b></span>'; }).join('') + '</div></div>';
+    return '<div class="donut"><svg viewBox="0 0 160 160" role="img" aria-label="Share of slips">' + arcs + '</svg><div class="legend">' + parts.map(function (p, i) { return '<span><i style="background:' + p.colour + '"></i>' + (i + 1) + '. ' + esc(p.name) + ' <b>' + pct(p) + '</b></span>'; }).join('') + '</div></div>';
   }
   $('tab-dashboard').onmousemove = function (e) {
     var t = e.target.closest('[data-tip]'), box = $('tip');
@@ -932,6 +938,7 @@ window.PortalLogic = (function () {
           : (cancelled ? '<span class="muted">cancelled</span> ' : '<button class="secondary small" data-a="edit" data-i="' + i + '">Edit</button> ') + '<button class="secondary small" data-a="del" data-i="' + i + '">Delete</button>') + '</td>';
         return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + acts + '</tr>';
       }).join('') : '<tr><td colspan="' + (lastCols.length + (canAct ? 1 : 0)) + '" class="muted">No entries.</td></tr>') + '</tbody></table>';
+    $('table').querySelector('table').style.counterReset = 'sr ' + page * PAGE;
     var total = rows.length ? Number(rows[0].total) : 0;
     $('pageInfo').textContent = total ? ('Showing ' + (page * PAGE + 1) + '–' + (page * PAGE + rows.length) + ' of ' + total) : 'No records';
     $('prev').disabled = page === 0; $('next').disabled = (page + 1) * PAGE >= total;
