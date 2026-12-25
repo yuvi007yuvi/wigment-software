@@ -42,6 +42,7 @@
   thead tr::before { content:'Sr. No.'; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); vertical-align:middle; }
   tbody tr::before { counter-increment:sr; content:counter(sr); color:var(--muted); vertical-align:middle; }
   tbody tr:has(> td[colspan])::before { counter-increment:none; content:''; }
+  tfoot tr::before { content:''; display:table-cell; border-bottom:1px solid var(--line); } tfoot td { font-weight:700; background:var(--bg); }
   /* Each kind of slip error has its own box: red when there are slips to correct, green when there are none. */
   .egroup { border:1px solid var(--line); border-left:5px solid var(--ok); border-radius:10px; margin-top:14px; overflow:hidden; }
   .egroup.bad { border-left-color:var(--bad); }
@@ -89,6 +90,17 @@
     .shell { flex-direction:column; } aside { width:auto; flex:none; flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-right:0; border-bottom:1px solid var(--sidebar-line); }
     .brand { display:none; } nav { flex-direction:row; flex-wrap:wrap; } .foot { margin-left:auto; } .foot button { width:auto; padding:6px 12px; }
     main { padding:12px; } header { padding:10px 12px; }
+    /* One menu row that scrolls sideways, with Sign out beside it. */
+    aside { flex-wrap:nowrap; position:sticky; top:0; z-index:10; } nav { flex-wrap:nowrap; overflow-x:auto; min-width:0; } nav button { white-space:nowrap; } .foot { flex:0 0 auto; }
+    .wrap { width:100%; }
+    input, select, textarea { font-size:16px; }
+    .card { padding:12px; } .stats { grid-template-columns:repeat(2,1fr); } .stats b { font-size:22px; }
+    .kpis { grid-template-columns:repeat(2,1fr); gap:8px; } .kpi { padding:10px 12px; } .kpi b { font-size:22px; }
+    .donut { justify-content:center; }
+    /* The short tables fit the screen; the wide ones (entries, errors) scroll inside their card. */
+    #dTable th, #dTable td, #dTable tr::before, #rTable th, #rTable td, #rTable tr::before, #moTable th, #moTable td, #moTable tr::before, #dDest th, #dDest td, #dDest tr::before { padding:6px 3px; font-size:12px; white-space:normal; }
+    #dTable th, #rTable th, #moTable th, #dDest th, #dTable thead tr::before, #rTable thead tr::before, #moTable thead tr::before, #dDest thead tr::before { font-size:10px; letter-spacing:0; }
+    #dDest .bar { display:none; }
   }
 </style>
 </head>
@@ -195,6 +207,16 @@
           <div class="card"><span class="muted">Days with slips</span><b id="rDays">-</b></div>
         </div>
         <div class="card"><h2>Day wise</h2><div id="rTable"></div></div>
+        <div class="card">
+          <h2>Month report</h2>
+          <div class="row">
+            <div style="flex:0 1 220px"><label for="moMonth">Month</label><input id="moMonth" type="month"></div>
+            <button class="secondary" id="moCsv" disabled>Download month (CSV)</button>
+          </div>
+          <p class="muted">Every day of the month in metric tons, for the location chosen above. The average counts only the days that have trips.</p>
+          <p class="muted" id="moMsg"></p>
+          <div id="moTable"></div>
+        </div>
         <div class="card">
           <h2>Slips with errors</h2>
           <p class="muted">From all dates, for the location chosen above. To correct one, search its slip number under Entries.</p>
@@ -447,6 +469,22 @@ window.PortalLogic = (function () {
     return out;
   }
 
+  // Every day of a month ("2026-12") up to lastDay, oldest first, with the average over the days that have trips.
+  function monthSummary(entries, month, lastDay) {
+    var by = {}, out = { days: [], trips: 0, netKg: 0, worked: 0, avgKg: 0, avgTrips: 0 };
+    daySummary(entries).days.forEach(function (d) { by[d.day] = d; });
+    var parts = month.split('-'), count = new Date(+parts[0], +parts[1], 0).getDate();
+    for (var i = 1; i <= count; i++) {
+      var key = month + '-' + ('0' + i).slice(-2);
+      if (key > lastDay) break;
+      var d = by[key] || { trips: 0, netKg: 0 };
+      out.days.push({ day: key, trips: d.trips, netKg: d.netKg });
+      out.trips += d.trips; out.netKg += d.netKg; if (d.trips) out.worked++;
+    }
+    if (out.worked) { out.avgKg = out.netKg / out.worked; out.avgTrips = out.trips / out.worked; }
+    return out;
+  }
+
   // Slips that need attention, by kind of problem. A cancelled slip needs none.
   function slipErrors(entries) {
     var open = { title: 'Not completed', help: 'The second weight has not been taken.', entries: [] }, noTare = { title: 'Tare weight is zero', help: 'The empty vehicle was saved as 0 kg.', entries: [] };
@@ -526,7 +564,7 @@ window.PortalLogic = (function () {
   // Primary collection is done by auto tippers, whether or not the type's name also says "Primary".
   function categoryOf(type) { return /^\s*secondary/i.test(type) ? 'Secondary' : (/^\s*primary|auto[\s\-_]*tipper/i.test(type) ? 'Primary' : 'Others'); }
 
-  return { slipFacts: slipFacts, sum: sum, groupBy: groupBy, hourBlocks: hourBlocks, categoryOf: categoryOf, slipSheet: slipSheet, namesFrom: namesFrom, slipErrors: slipErrors, daySummary: daySummary, esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
+  return { monthSummary: monthSummary, slipFacts: slipFacts, sum: sum, groupBy: groupBy, hourBlocks: hourBlocks, categoryOf: categoryOf, slipSheet: slipSheet, namesFrom: namesFrom, slipErrors: slipErrors, daySummary: daySummary, esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
 })();
 </script>
 
@@ -600,6 +638,7 @@ window.PortalLogic = (function () {
     $('dSite').innerHTML = $('rSite').innerHTML = sel.innerHTML; $('dSiteBox').hidden = $('rSiteBox').hidden = $('siteBox').hidden;
     var today = new Date();
     $('dFrom').value = isoDay(today);
+    $('moMonth').value = isoDay(today).slice(0, 7);
     $('rFrom').value = addDays(isoDay(today), -6); $('rTo').value = isoDay(today); $('dTo').value = isoDay(today);
     await show(me.role === 'client_admin' ? 'dashboard' : 'weighments');
   }
@@ -765,7 +804,37 @@ window.PortalLogic = (function () {
   }
 
   // ---------- reports (client admin): day-wise totals and downloads ----------
+  var month = null, monthRun = 0;
+  async function renderMonth() {
+    var run = ++monthRun, key = $('moMonth').value;
+    month = null; $('moCsv').disabled = true; $('moTable').innerHTML = '';
+    if (!/^\d{4}-\d{2}$/.test(key)) { $('moMsg').textContent = 'Choose a month.'; return; }
+    $('moMsg').textContent = 'Loading...';
+    try {
+      var parts = key.split('-'), end = key + '-' + new Date(+parts[0], +parts[1], 0).getDate();
+      var all = await fetchSlips(function () { return run !== monthRun; }, $('rSite').value, 'moMsg', key + '-01', end);
+      if (!all) return;
+      var m = L.monthSummary(all, key, isoDay(new Date()));
+      if (!m.days.length) { $('moMsg').textContent = 'This month has not started yet.'; return; }
+      month = { key: key, sum: m }; $('moMsg').textContent = ''; $('moCsv').disabled = false;
+      $('moTable').innerHTML = '<table><thead><tr><th>Date</th><th>Trips</th><th>Metric tons</th></tr></thead><tbody>' +
+        m.days.map(function (d) { return '<tr><td>' + esc(dayText(d.day)) + '</td><td>' + d.trips + '</td><td class="net">' + esc(tons(d.netKg)) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td>Total</td><td>' + m.trips + '</td><td>' + esc(tons(m.netKg)) + '</td></tr>' +
+        '<tr><td>Average per day (' + m.worked + (m.worked === 1 ? ' day' : ' days') + ')</td><td>' + m.avgTrips.toFixed(1) + '</td><td>' + esc(tons(m.avgKg)) + '</td></tr></tfoot></table>';
+    } catch (e) { if (run === monthRun) $('moMsg').textContent = e.message || String(e); }
+  }
+  $('moMonth').onchange = renderMonth;
+  $('moCsv').onclick = function () {
+    if (!month) return;
+    var m = month.sum;
+    function mt(kg) { return (kg / 1000).toFixed(3); }
+    downloadCsv([['Sr. No.', 'Date', 'Trips', 'Metric tons']]
+      .concat(m.days.map(function (d, i) { return [i + 1, d.day, d.trips, mt(d.netKg)]; }))
+      .concat([['', 'Total', m.trips, mt(m.netKg)], ['', 'Average per day', m.avgTrips.toFixed(1), mt(m.avgKg)]]), 'month-' + month.key + '.csv');
+  };
+
   async function renderReport() {
+    renderMonth();
     var run = ++reportRun, from = $('rFrom').value, to = $('rTo').value;
     report = null; $('rAll').disabled = true; $('rTable').innerHTML = $('rErrors').innerHTML = ''; $('rTons').textContent = $('rTrips').textContent = $('rDays').textContent = '-';
     if (from && to && from > to) { $('rMsg').textContent = 'The From date is after the To date.'; return; }
@@ -783,17 +852,18 @@ window.PortalLogic = (function () {
   }
   $('rGo').onclick = function () { show('report'); };
 
+  function chartWidth() { return window.innerWidth <= 760 ? 340 : 600; }
   // Round steps for a value axis.
   function niceMax(v) { if (!(v > 0)) return 4; var step = Math.pow(10, Math.floor(Math.log(v / 4) / Math.LN10)); [1, 2, 2.5, 5, 10].some(function (m) { if (m * step * 4 >= v) { step *= m; return true; } return false; }); return step * 4; }
   function grid(max, height, label) {
     var out = '';
-    for (var i = 0; i <= 4; i++) { var y = 10 + (height - 30) * (1 - i / 4); out += '<line x1="46" x2="596" y1="' + y + '" y2="' + y + '" stroke="#e6ebf0"/><text x="40" y="' + (y + 4) + '" text-anchor="end">' + label(max * i / 4) + '</text>'; }
+    for (var i = 0; i <= 4; i++) { var y = 10 + (height - 30) * (1 - i / 4); out += '<line x1="46" x2="' + (chartWidth() - 4) + '" y1="' + y + '" y2="' + y + '" stroke="#e6ebf0"/><text x="40" y="' + (y + 4) + '" text-anchor="end">' + label(max * i / 4) + '</text>'; }
     return out;
   }
   function bars(list, key, name, colour, show) {
     if (!list.length) return '<p class="muted">No slips.</p>';
-    var H = 140, max = niceMax(Math.max.apply(null, list.map(function (h) { return h[key]; }))), w = 550 / list.length, bw = Math.min(44, w - 4);
-    return '<div class="legend"><span><i style="background:' + colour + '"></i>' + name + '</span></div><svg class="chart" viewBox="0 0 600 ' + H + '" role="img" aria-label="' + name + ' by hour">' + grid(max, H, show) + list.map(function (h, i) {
+    var H = 140, W = chartWidth(), max = niceMax(Math.max.apply(null, list.map(function (h) { return h[key]; }))), w = (W - 50) / list.length, bw = Math.min(44, w - 4);
+    return '<div class="legend"><span><i style="background:' + colour + '"></i>' + name + '</span></div><svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + name + ' by hour">' + grid(max, H, show) + list.map(function (h, i) {
       var x = 46 + w * i + (w - bw) / 2, bh = Math.max(0, h[key]) / max * (H - 30), y = H - 20 - bh, r = Math.min(4, bh);
       return '<g' + tip(hourText(h.hour) + ' to ' + hourText((h.hour + 2) % 24) + '\n' + h.slips + ' slips\n' + tons(h.net, 2) + ' tons net') + '><rect x="' + (46 + w * i) + '" y="10" width="' + w + '" height="' + (H - 30) + '" fill="transparent"/>' +
         '<path fill="' + colour + '" d="M' + x + ' ' + (H - 20) + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y + ' ' + (x + bw) + ' ' + (y + r) + 'V' + (H - 20) + 'Z"/>' +
@@ -807,14 +877,14 @@ window.PortalLogic = (function () {
     var days = [], by = {};
     for (var k = first; k <= end; k = addDays(k, 1)) days.push(k);
     L.groupBy(slips, function (s) { return s.day; }).forEach(function (g) { by[g.name] = g; });
-    var H = 290, max = niceMax(Math.max.apply(null, days.map(function (d) { return by[d] ? by[d].gross : 0; }))), step = 515 / (days.length - 1), every = Math.ceil(days.length / 8);
+    var H = 290, max = niceMax(Math.max.apply(null, days.map(function (d) { return by[d] ? by[d].gross : 0; }))), W = chartWidth(), step = (W - 85) / (days.length - 1), every = Math.ceil(days.length / (W < 600 ? 4 : 8));
     function x(i) { return 56 + step * i; }
     function y(v) { return 10 + (H - 30) * (1 - v / max); }
     var lines = [['gross', 'Gross', '#257de0'], ['net', 'Net', '#00b894']].map(function (l) {
       var pts = days.map(function (d, i) { return x(i) + ',' + y(by[d] ? by[d][l[0]] : 0); }).join(' ');
       return '<polygon points="' + x(0) + ',' + y(0) + ' ' + pts + ' ' + x(days.length - 1) + ',' + y(0) + '" fill="' + l[2] + '" opacity=".1"/><polyline points="' + pts + '" fill="none" stroke="' + l[2] + '" stroke-width="2"/>';
     }).join('');
-    $('dTrend').innerHTML = '<div class="legend"><span><i style="background:#257de0"></i>Gross</span><span><i style="background:#00b894"></i>Net</span></div><svg class="chart" viewBox="0 0 600 ' + H + '" role="img" aria-label="Net and gross weight by day">' +
+    $('dTrend').innerHTML = '<div class="legend"><span><i style="background:#257de0"></i>Gross</span><span><i style="background:#00b894"></i>Net</span></div><svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Net and gross weight by day">' +
       grid(max, H, function (v) { return tons(v, max < 4000 ? 1 : 0); }) + lines + days.map(function (d, i) {
         var g = by[d] || { gross: 0, net: 0, slips: 0 }, label = new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
         return '<g' + tip(dayText(d) + '\nGross ' + tons(g.gross, 2) + ' tons\nNet ' + tons(g.net, 2) + ' tons\n' + g.slips + ' slips') + '><rect x="' + (x(i) - step / 2) + '" y="10" width="' + step + '" height="' + (H - 30) + '" fill="transparent"/>' +
@@ -846,6 +916,8 @@ window.PortalLogic = (function () {
   };
   $('tab-dashboard').onmouseleave = function () { $('tip').hidden = true; };
   $('dType').onchange = $('dMat').onchange = drawBoard;
+  var drawnAt = chartWidth();
+  window.addEventListener('resize', function () { if (chartWidth() !== drawnAt) { drawnAt = chartWidth(); drawBoard(); } });
   $('dRefresh').onclick = function () { show('dashboard'); };
   $('dQuick').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
