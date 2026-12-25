@@ -102,6 +102,7 @@
     <div class="brand"><img src="/product-logo.png" alt=""><b>WeighT360Pro</b><span class="badge" id="roleBadge"></span><div class="muted" style="font-size:11px;margin-top:4px;">v0.4.40</div></div>
     <nav id="tabs">
       <button data-tab="dashboard" id="tabDashboard" hidden>Dashboard</button>
+      <button data-tab="report" id="tabReport" hidden>Reports</button>
       <button data-tab="weighments" class="active">Entries</button>
       <button data-tab="slips" id="tabSlips" hidden>Slip prints</button>
       <button data-tab="masters" id="tabMasters" hidden>Add vehicles &amp; lists</button>
@@ -161,6 +162,30 @@
           </div>
         </div>
         <div id="tip" hidden></div>
+      </section>
+
+      <section id="tab-report" hidden>
+        <div class="card">
+          <div class="row">
+            <div id="rSiteBox"><label for="rSite">Location / project</label><select id="rSite"></select></div>
+            <div><label for="rFrom">From</label><input id="rFrom" type="date"></div>
+            <div><label for="rTo">To</label><input id="rTo" type="date"></div>
+            <button class="primary" id="rGo">Show</button>
+            <button class="secondary" id="rAll" disabled>Download all slips (CSV)</button>
+          </div>
+        </div>
+        <p class="muted" id="rMsg"></p>
+        <div class="stats">
+          <div class="card"><span class="muted">Metric tons (MT)</span><b id="rTons">-</b></div>
+          <div class="card"><span class="muted">Trips (completed slips)</span><b id="rTrips">-</b></div>
+          <div class="card"><span class="muted">Days with slips</span><b id="rDays">-</b></div>
+        </div>
+        <div class="card"><h2>Day wise</h2><div id="rTable"></div></div>
+        <div class="card">
+          <h2>Slips with errors</h2>
+          <p class="muted">For the location and days chosen above. To correct one, search its slip number under Entries.</p>
+          <div id="rErrors"></div>
+        </div>
       </section>
 
       <section id="tab-weighments">
@@ -484,7 +509,8 @@ window.PortalLogic = (function () {
     for (var h = Math.min.apply(null, hours); hours.length && h <= Math.max.apply(null, hours); h += 2) out.push({ hour: h, slips: map[h] ? map[h].slips : 0, net: map[h] ? map[h].net : 0 });
     return out;
   }
-  function categoryOf(type) { return /^\s*primary/i.test(type) ? 'Primary' : (/^\s*secondary/i.test(type) ? 'Secondary' : 'Others'); }
+  // Primary collection is done by auto tippers, whether or not the type's name also says "Primary".
+  function categoryOf(type) { return /^\s*secondary/i.test(type) ? 'Secondary' : (/^\s*primary|auto[\s\-_]*tipper/i.test(type) ? 'Primary' : 'Others'); }
 
   return { slipFacts: slipFacts, sum: sum, groupBy: groupBy, hourBlocks: hourBlocks, categoryOf: categoryOf, slipSheet: slipSheet, namesFrom: namesFrom, slipErrors: slipErrors, daySummary: daySummary, esc: esc, txt: txt, kgOf: kgOf, loginEmail: loginEmail, validUsername: validUsername, slipChanges: slipChanges, partyUsable: partyUsable, describeChanges: describeChanges, ENT: ENT, parseCsv: parseCsv, recordsFrom: recordsFrom, LABEL: LABEL };
 })();
@@ -553,13 +579,14 @@ window.PortalLogic = (function () {
     $('tabSlips').hidden = !(me.role === 'client_admin' || me.role === 'full_access' || me.role === 'reports');
     $('tabMasters').hidden = $('tabRequests').hidden = !me.can_write;
     $('tabUsers').hidden = !me.can_manage_users;
-    $('tabDashboard').hidden = me.role !== 'client_admin';
+    $('tabDashboard').hidden = $('tabReport').hidden = me.role !== 'client_admin';
     var sel = $('site'), opts = me.sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name || s.code) + '</option>'; }).join('');
     sel.innerHTML = '<option value="">' + (me.all_sites ? 'All locations' : 'All my locations') + '</option>' + opts;
     $('siteBox').hidden = me.sites.length <= 1;
-    $('dSite').innerHTML = sel.innerHTML; $('dSiteBox').hidden = $('siteBox').hidden;
+    $('dSite').innerHTML = $('rSite').innerHTML = sel.innerHTML; $('dSiteBox').hidden = $('rSiteBox').hidden = $('siteBox').hidden;
     var today = new Date();
-    $('dFrom').value = isoDay(today); $('dTo').value = isoDay(today);
+    $('dFrom').value = isoDay(today);
+    $('rFrom').value = addDays(isoDay(today), -6); $('rTo').value = isoDay(today); $('dTo').value = isoDay(today);
     await show(me.role === 'client_admin' ? 'dashboard' : 'weighments');
   }
 
@@ -570,9 +597,10 @@ window.PortalLogic = (function () {
     tab = t; showErr(null); stopTimer();
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === t); });
     $('tab-weighments').hidden = !(t === 'weighments' || t === 'slips');
-    ['dashboard', 'masters', 'requests', 'users'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
+    ['dashboard', 'report', 'masters', 'requests', 'users'].forEach(function (n) { $('tab-' + n).hidden = n !== t; });
     try {
       if (t === 'dashboard') await renderDashboard();
+      else if (t === 'report') await renderReport();
       else if (t === 'users') await renderUsers();
       else if (t === 'masters') await renderMasters();
       else if (t === 'requests') { await renderRequests(); timer = setInterval(function () { if (tab === 'requests') renderRequests().catch(function () {}); }, 8000); }
@@ -581,7 +609,7 @@ window.PortalLogic = (function () {
   }
 
   // ---------- dashboard (client admin) ----------
-  var dash = null, dashRun = 0, errorGroups = [], board = null;
+  var dash = null, dashRun = 0, board = null, report = null, reportRun = 0;
   var SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], OTHER = '#9aa4b0';
   function isoDay(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function addDays(k, n) { var d = new Date(k + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDay(d); }
@@ -589,27 +617,29 @@ window.PortalLogic = (function () {
   function dayText(k) { var d = new Date(k + 'T00:00:00'); return isNaN(d) ? k : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }); }
   function hourText(h) { return (h % 12 || 12) + (h < 12 ? 'am' : 'pm'); }
 
-  async function fetchSlips(run, from, to) {
+  // Every slip of the chosen days. Answers null when stale() says a newer search has started.
+  async function fetchSlips(stale, site, msg, from, to) {
     var all = [], MAX = 50000;
     for (;;) {
-      var part = await rpc('w360_portal_entries', { p_type: 'weighment_transaction', p_search: '', p_site_id: $('dSite').value || null, p_from: dayStart(from), p_to: dayEnd(to), p_limit: 500, p_offset: all.length });
-      if (run !== dashRun) return null; // a newer search has started
+      var part = await rpc('w360_portal_entries', { p_type: 'weighment_transaction', p_search: '', p_site_id: site || null, p_from: dayStart(from), p_to: dayEnd(to), p_limit: 500, p_offset: all.length });
+      if (stale()) return null;
       var total = part.length ? Number(part[0].total) : 0;
       if (total > MAX) throw new Error('More than ' + MAX + ' slips. Choose fewer days.');
       all = all.concat(part);
       if (!part.length || all.length >= total) return all;
-      $('dMsg').textContent = 'Loading ' + all.length + ' of ' + total + ' slips...';
+      $(msg).textContent = 'Loading ' + all.length + ' of ' + total + ' slips...';
     }
   }
   async function renderDashboard() {
     var run = ++dashRun, from = $('dFrom').value, to = $('dTo').value;
-    dash = null; board = null; errorGroups = []; $('dAll').disabled = true; $('dBody').hidden = true;
+    markQuick(from, to);
+    dash = null; board = null; $('dAll').disabled = true; $('dBody').hidden = true;
     if (from && to && from > to) { $('dMsg').textContent = 'The From date is after the To date.'; return; }
     $('dMsg').textContent = 'Loading...';
     try {
       // The trend and "vs the day before" need the week up to the To date, even when fewer days are chosen.
       var weekStart = addDays(to || isoDay(new Date()), -6);
-      var entries = await fetchSlips(run, from && from > weekStart ? weekStart : from, to);
+      var entries = await fetchSlips(function () { return run !== dashRun; }, $('dSite').value, 'dMsg', from && from > weekStart ? weekStart : from, to);
       if (!entries) return;
       var namesOf = {};
       for (var i = 0; i < entries.length; i++) {
@@ -632,6 +662,14 @@ window.PortalLogic = (function () {
       $('dMsg').textContent = ''; $('dBody').hidden = false;
       drawBoard();
     } catch (e) { if (run === dashRun) $('dMsg').textContent = e.message || String(e); }
+  }
+  // Shows which quick filter the chosen days are, if any. The dashboard opens on Today.
+  function markQuick(from, to) {
+    var today = isoDay(new Date());
+    document.querySelectorAll('#dQuick button').forEach(function (b) {
+      var d = b.dataset.d;
+      b.classList.toggle('on', d === 'all' ? !from && !to : d !== 'clear' && to === today && from === addDays(today, 1 - Number(d)));
+    });
   }
   function fillChoice(id, all, values) {
     var el = $(id), was = el.value, list = values.filter(function (v, i) { return values.indexOf(v) === i; }).sort();
@@ -701,12 +739,35 @@ window.PortalLogic = (function () {
     var entries = chosen.map(function (s) { return s.entry; });
     dash = L.daySummary(entries);
     $('dAll').disabled = !entries.length;
-    $('dTable').innerHTML = '<table><thead><tr><th>Date</th><th>Trips</th><th>Metric tons</th><th></th></tr></thead><tbody>' +
-      (dash.days.length ? dash.days.map(function (d, i) {
+    $('dTable').innerHTML = dayTable(dash.days);
+    renderErrors(entries, $('dErrors'));
+  }
+
+  function dayTable(days) {
+    return '<table><thead><tr><th>Date</th><th>Trips</th><th>Metric tons</th><th></th></tr></thead><tbody>' +
+      (days.length ? days.map(function (d, i) {
         return '<tr><td>' + esc(dayText(d.day)) + '</td><td>' + d.trips + '</td><td class="net">' + esc(tons(d.netKg)) + '</td><td><button class="secondary small" data-i="' + i + '">Download slips</button></td></tr>';
       }).join('') : '<tr><td colspan="4" class="muted">No slips in these days.</td></tr>') + '</tbody></table>';
-    renderErrors(entries);
   }
+
+  // ---------- reports (client admin): day-wise totals and downloads ----------
+  async function renderReport() {
+    var run = ++reportRun, from = $('rFrom').value, to = $('rTo').value;
+    report = null; $('rAll').disabled = true; $('rTable').innerHTML = $('rErrors').innerHTML = ''; $('rTons').textContent = $('rTrips').textContent = $('rDays').textContent = '-';
+    if (from && to && from > to) { $('rMsg').textContent = 'The From date is after the To date.'; return; }
+    $('rMsg').textContent = 'Loading...';
+    try {
+      var all = await fetchSlips(function () { return run !== reportRun; }, $('rSite').value, 'rMsg', from, to);
+      if (!all) return;
+      report = L.daySummary(all);
+      $('rMsg').textContent = '';
+      $('rTons').textContent = tons(report.netKg); $('rTrips').textContent = report.trips; $('rDays').textContent = report.days.length;
+      $('rAll').disabled = !all.length;
+      $('rTable').innerHTML = dayTable(report.days);
+      renderErrors(all, $('rErrors'));
+    } catch (e) { if (run === reportRun) $('rMsg').textContent = e.message || String(e); }
+  }
+  $('rGo').onclick = function () { show('report'); };
 
   // Round steps for a value axis.
   function niceMax(v) { if (!(v > 0)) return 4; var step = Math.pow(10, Math.floor(Math.log(v / 4) / Math.LN10)); [1, 2, 2.5, 5, 10].some(function (m) { if (m * step * 4 >= v) { step *= m; return true; } return false; }); return step * 4; }
@@ -779,19 +840,19 @@ window.PortalLogic = (function () {
     $('dFrom').value = d === 'all' ? '' : addDays(today, 1 - Number(d)); $('dTo').value = d === 'all' ? '' : today;
     show('dashboard');
   };
-  function renderErrors(all) {
+  function renderErrors(all, box) {
     var defs = COLS.weighment_transaction;
-    errorGroups = L.slipErrors(all);
-    $('dErrors').innerHTML = errorGroups.map(function (g, i) {
+    var groups = box.groups = L.slipErrors(all);
+    box.innerHTML = groups.map(function (g, i) {
       var head = '<h2 style="margin-top:14px">' + esc(g.title) + ' <span class="pill ' + (g.entries.length ? 'off' : 'on') + '">' + g.entries.length + '</span></h2>';
       if (!g.entries.length) return head;
       return head + '<p><button class="secondary small" data-i="' + i + '">Download these slips</button></p><table><thead><tr>' + defs.map(function (d) { return '<th>' + esc(d[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         g.entries.map(function (r) { return '<tr>' + defs.map(function (d) { var v = d[1](r.payload, r); return '<td>' + esc(v == null ? '' : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
     }).join('');
   }
-  $('dErrors').onclick = function (e) {
+  $('dErrors').onclick = $('rErrors').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var i = +b.dataset.i; downloadSlips(errorGroups[i].entries, (i === 0 ? 'not-completed' : 'zero-tare') + '-slips.csv');
+    var i = +b.dataset.i; downloadSlips(this.groups[i].entries, (i === 0 ? 'not-completed' : 'zero-tare') + '-slips.csv');
   };
   // The server sends at most 1000 rows at a time.
   async function masterRows(installationId) {
@@ -821,8 +882,16 @@ window.PortalLogic = (function () {
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = name; a.click();
   }
   $('dGo').onclick = function () { show('dashboard'); };
-  $('dTable').onclick = function (e) { var b = e.target.closest('button'); if (b && dash) { var d = dash.days[+b.dataset.i]; downloadSlips(d.entries, 'slips-' + d.day + '.csv'); } };
-  $('dAll').onclick = function () { if (dash) downloadSlips([].concat.apply([], dash.days.map(function (d) { return d.entries; })), 'slips-' + ($('dFrom').value || 'start') + '-to-' + ($('dTo').value || 'today') + '.csv'); };
+  function downloadDay(summary, e) {
+    var b = e.target.closest('button'); if (b && summary) { var d = summary.days[+b.dataset.i]; downloadSlips(d.entries, 'slips-' + d.day + '.csv'); }
+  }
+  function downloadAll(summary, from, to) {
+    if (summary) downloadSlips([].concat.apply([], summary.days.map(function (d) { return d.entries; })), 'slips-' + (from || 'start') + '-to-' + (to || 'today') + '.csv');
+  }
+  $('dTable').onclick = function (e) { downloadDay(dash, e); };
+  $('rTable').onclick = function (e) { downloadDay(report, e); };
+  $('dAll').onclick = function () { downloadAll(dash, $('dFrom').value, $('dTo').value); };
+  $('rAll').onclick = function () { downloadAll(report, $('rFrom').value, $('rTo').value); };
 
   // ---------- entries ----------
   function dayStart(v) { return v ? new Date(v + 'T00:00:00').toISOString() : null; }
