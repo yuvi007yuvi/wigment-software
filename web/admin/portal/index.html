@@ -157,7 +157,7 @@
           <div class="card"><h2>Day wise</h2><div id="dTable"></div></div>
           <div class="card">
             <h2>Slips with errors</h2>
-            <p class="muted">For the slips chosen above. To correct one, search its slip number under Entries.</p>
+            <p class="muted">From all dates, for the location chosen above. To correct one, search its slip number under Entries.</p>
             <div id="dErrors"></div>
           </div>
         </div>
@@ -183,7 +183,7 @@
         <div class="card"><h2>Day wise</h2><div id="rTable"></div></div>
         <div class="card">
           <h2>Slips with errors</h2>
-          <p class="muted">For the location and days chosen above. To correct one, search its slip number under Entries.</p>
+          <p class="muted">From all dates, for the location chosen above. To correct one, search its slip number under Entries.</p>
           <div id="rErrors"></div>
         </div>
       </section>
@@ -661,6 +661,7 @@ window.PortalLogic = (function () {
       fillChoice('dMat', 'All materials', slips.map(function (s) { return s.material; }));
       $('dMsg').textContent = ''; $('dBody').hidden = false;
       drawBoard();
+      await loadErrors($('dErrors'), $('dSite').value, function () { return run !== dashRun; });
     } catch (e) { if (run === dashRun) $('dMsg').textContent = e.message || String(e); }
   }
   // Shows which quick filter the chosen days are, if any. The dashboard opens on Today.
@@ -740,7 +741,6 @@ window.PortalLogic = (function () {
     dash = L.daySummary(entries);
     $('dAll').disabled = !entries.length;
     $('dTable').innerHTML = dayTable(dash.days);
-    renderErrors(entries, $('dErrors'));
   }
 
   function dayTable(days) {
@@ -764,7 +764,7 @@ window.PortalLogic = (function () {
       $('rTons').textContent = tons(report.netKg); $('rTrips').textContent = report.trips; $('rDays').textContent = report.days.length;
       $('rAll').disabled = !all.length;
       $('rTable').innerHTML = dayTable(report.days);
-      renderErrors(all, $('rErrors'));
+      await loadErrors($('rErrors'), $('rSite').value, function () { return run !== reportRun; });
     } catch (e) { if (run === reportRun) $('rMsg').textContent = e.message || String(e); }
   }
   $('rGo').onclick = function () { show('report'); };
@@ -840,6 +840,25 @@ window.PortalLogic = (function () {
     $('dFrom').value = d === 'all' ? '' : addDays(today, 1 - Number(d)); $('dTo').value = d === 'all' ? '' : today;
     show('dashboard');
   };
+  // Error slips of every date. The server's text search narrows the list; slipErrors makes the decision.
+  async function loadErrors(box, site, stale) {
+    box.groups = []; box.innerHTML = '<p class="muted">Checking all slips...</p>';
+    try {
+      var found = [], seen = {}, searches = ['"status": "Open"', '"kilograms": 0'];
+      for (var i = 0; i < searches.length; i++) {
+        for (var offset = 0; ;) {
+          var part = await rpc('w360_portal_entries', { p_type: 'weighment_transaction', p_search: searches[i], p_site_id: site || null, p_from: null, p_to: null, p_limit: 500, p_offset: offset });
+          if (stale()) return;
+          part.forEach(function (r) { if (!seen[r.entity_id]) { seen[r.entity_id] = 1; found.push(r); } });
+          offset += part.length;
+          if (!part.length || offset >= Number(part[0].total)) break;
+        }
+      }
+      // Newest first, like the other lists.
+      found.sort(function (a, b) { return String(b.payload.createdAtUtc).localeCompare(String(a.payload.createdAtUtc)); });
+      renderErrors(found, box);
+    } catch (e) { if (!stale()) box.innerHTML = '<p class="err">' + esc(e.message || String(e)) + '</p>'; }
+  }
   function renderErrors(all, box) {
     var defs = COLS.weighment_transaction;
     var groups = box.groups = L.slipErrors(all);
