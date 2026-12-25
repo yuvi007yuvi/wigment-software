@@ -42,6 +42,14 @@
   thead tr::before { content:'Sr. No.'; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); vertical-align:middle; }
   tbody tr::before { counter-increment:sr; content:counter(sr); color:var(--muted); vertical-align:middle; }
   tbody tr:has(> td[colspan])::before { counter-increment:none; content:''; }
+  /* Each kind of slip error has its own box: red when there are slips to correct, green when there are none. */
+  .egroup { border:1px solid var(--line); border-left:5px solid var(--ok); border-radius:10px; margin-top:14px; overflow:hidden; }
+  .egroup.bad { border-left-color:var(--bad); }
+  .ehead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; background:#effaf4; } .egroup.bad .ehead { background:#fef2f2; border-bottom:1px solid #f0c9c6; }
+  .ehead div { flex:1 1 200px; } .ehead b { font-size:15px; } .ehead span.muted { display:block; font-size:12px; }
+  .ecount { font-size:22px; font-weight:700; min-width:44px; color:var(--ok); } .egroup.bad .ecount { color:var(--bad); }
+  .ehead button { background:var(--card); }
+  .escroll { max-height:380px; overflow:auto; } .escroll th { position:sticky; top:0; background:var(--card); } .escroll thead tr::before { position:sticky; top:0; background:var(--card); }
   td.wrapcell { white-space:normal; min-width:200px; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; } .row > * { flex:1 1 150px; } .row > button { flex:0 0 auto; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:0 12px; }
@@ -441,7 +449,7 @@ window.PortalLogic = (function () {
 
   // Slips that need attention, by kind of problem. A cancelled slip needs none.
   function slipErrors(entries) {
-    var open = { title: 'Not completed', entries: [] }, noTare = { title: 'Tare weight is zero', entries: [] };
+    var open = { title: 'Not completed', help: 'The second weight has not been taken.', entries: [] }, noTare = { title: 'Tare weight is zero', help: 'The empty vehicle was saved as 0 kg.', entries: [] };
     entries.forEach(function (r) {
       var p = r.payload || {};
       if (p.status === 'Cancelled') return;
@@ -869,10 +877,12 @@ window.PortalLogic = (function () {
     var defs = COLS.weighment_transaction;
     var groups = box.groups = L.slipErrors(all);
     box.innerHTML = groups.map(function (g, i) {
-      var head = '<h2 style="margin-top:14px">' + esc(g.title) + ' <span class="pill ' + (g.entries.length ? 'off' : 'on') + '">' + g.entries.length + '</span></h2>';
-      if (!g.entries.length) return head;
-      return head + '<p><button class="secondary small" data-i="' + i + '">Download these slips</button></p><table><thead><tr>' + defs.map(function (d) { return '<th>' + esc(d[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        g.entries.map(function (r) { return '<tr>' + defs.map(function (d) { var v = d[1](r.payload, r); return '<td>' + esc(v == null ? '' : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+      var n = g.entries.length;
+      var head = '<div class="ehead"><span class="ecount">' + n + '</span><div><b>' + esc(g.title) + '</b><span class="muted">' + esc(n ? g.help : 'No slips with this error.') + '</span></div>' +
+        (n ? '<button class="secondary small" data-i="' + i + '">Download these slips</button>' : '') + '</div>';
+      var table = !n ? '' : '<div class="escroll"><table><thead><tr>' + defs.map(function (d) { return '<th>' + esc(d[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        g.entries.map(function (r) { return '<tr>' + defs.map(function (d) { var v = d[1](r.payload, r); return '<td>' + esc(v == null ? '' : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+      return '<div class="egroup' + (n ? ' bad' : '') + '">' + head + table + '</div>';
     }).join('');
   }
   $('dErrors').onclick = $('rErrors').onclick = function (e) {
